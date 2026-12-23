@@ -204,6 +204,16 @@
   details.stockdet summary { cursor: pointer; font-size: 13px; padding: 2px 0; }
   details.stockdet[open] summary { margin-bottom: 8px; }
   .chart-wrap.mid { height: 220px; }
+  /* buy-vs-sell order-flow bar */
+  .fbar { display: inline-block; vertical-align: middle; width: 136px; text-align: left; white-space: normal; }
+  .fbar .track { display: flex; height: 12px; border-radius: 6px; overflow: hidden; background: #dbe6ea; border: 1px solid #b9ccd3; }
+  .fbar .buy { background: #1e9e6a; } .fbar .sell { background: #d64545; }
+  .fbar.daily .track { border-style: dashed; border-color: #7f98a2; }
+  .fbar.wait .track { background: repeating-linear-gradient(45deg, #e6eff2, #e6eff2 6px, #d6e3e8 6px, #d6e3e8 12px); }
+  .fbar .lbl { display: flex; justify-content: space-between; font-size: 11px; line-height: 1.3; margin-top: 2px; }
+  .fbar .lbl .b { color: #11865f; font-weight: 600; } .fbar .lbl .s { color: #c0372f; font-weight: 600; } .fbar .lbl .m { color: var(--muted); font-weight: 400; }
+  .fbar .book { display: flex; height: 5px; border-radius: 3px; overflow: hidden; margin-top: 4px; background: #dbe6ea; }
+  .fbar .blbl { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); line-height: 1.2; margin-top: 1px; }
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 
   /* ---- the Home bar shown at the top of every page except Home ---- */
@@ -244,7 +254,7 @@
 <body>
 
 <div class="topbar">
-  <div class="brand" title="Back to the home page">TradeTheTrend<small>by EdgewithAI · S/R build 2026-10-16.20</small></div>
+  <div class="brand" title="Back to the home page">TradeTheTrend<small>by EdgewithAI · S/R build 2026-10-16.31</small></div>
   <nav class="tabs">
     <div class="tab active" data-view="home" style="display:none">Home</div>
     <div class="tab" data-view="analysis">Portfolio analysis</div>
@@ -305,6 +315,15 @@
 <details><summary>The page looks old or something is missing</summary><p>Press Ctrl+F5 to refresh fully. The build stamp next to the title and <code>/health</code> show which version the server is running. If the server was not restarted after an update, new features will not appear.</p></details>
 <details><summary>Settings says the Bhavcopy or CM server returned 404 or is not working</summary><p>The message now shows what NSE's server said. If it says <b>Session not found</b>, NSE's server did not recognise the session the app had just opened (this can happen when NSE runs several servers behind one address, or restarts one). The app now retries with a new session automatically. If it keeps failing, wait a few minutes and run <b>Test NSE connection</b> again, and try from your own computer to compare. Recently loaded data may still work from the cache for a while.</p></details>
 <details><summary>Do the suggestions get better over time?</summary><p>They can, and the app measures it instead of assuming it. Every setup a scan finds is logged, then checked against real prices. The app learns which conditions (such as RSI range, reward:risk, company size and the market's overall strength that day) worked, and only uses that to re-rank suggestions after it passes <b>two walk-forward tests on setups it has not seen</b>. If a later retrain stops passing, the plain rules take over again. It never changes entries, stops or targets, and it cannot promise better results: see <b>Evaluation &gt; How the suggestions are learning</b> for the evidence, including a live comparison of plain against learned picks.</p></details>
+<details><summary>What is the alpha overlay?</summary><p>A set of fixed rules that look at the market around a stock, not just the stock. It builds an equal-weight index from the stocks scanned and scores the market from 0 to 100 on trend, breadth (how many stocks are above their averages), volatility and drawdown, giving <b>Risk-on</b>, <b>Cautious</b> or <b>Risk-off</b>. It then leaves out stocks that are too quiet or too wild (average daily range under 1% or over 5.5% of price), in a cautious market stocks lagging the market, and in a risk-off market everything except 4/4 setups that beat the market by 5+ points. Picks are ranked by rule score, strength against the market, volatility fit and regime, and sized so each risks about the same, deploying 100%, 60% or 30% of your budget depending on the regime. The thresholds are fixed, not fitted. It is unproven until you test it.</p></details>
+<details><summary>What are "Current moves" on the Live tab?</summary><p>A reading of what a stock is doing right now, from four parts: <b>price action</b> (today's change against its normal daily range, where it sits in today's range, whether it broke yesterday's high or low), <b>technicals</b> (the daily indicators with today's live price as the newest bar), <b>order flow</b> and the <b>market</b> (regime, the Nifty's move today, and how the stock is doing against it). It says Up move, Down move, Mixed signals or No clear move, how many parts agree and, most usefully, where they disagree, for example a price rising while the estimated volume leans to selling. The order flow is an <i>estimate</i>: each time the page refreshes it takes a snapshot of price, volume and (with ICICI Breeze) the best bid and offer, and classifies the volume between snapshots as buying or selling by how the price moved. It needs about 3 minutes of refreshing before it shows. It is not the exchange tape, it is empty after a server restart, and it describes the present; it does not predict.</p></details>
+<details><summary>How do I read the green and red order-flow bar?</summary><p>Next to each recommended stock (and in the analysis and the Live tab's current moves) the bar splits <b>estimated buying volume (green)</b> from <b>selling volume (red)</b> with the percentages. It is an <i>estimate</i>: each refresh takes a snapshot of price and volume, and the volume traded between snapshots is classified as buying or selling by how the price moved. A <b>dashed outline</b> means live flow has not built up yet (it needs about 3 minutes of refreshing) and the bar shows a rough daily-volume stand-in instead; a hatched grey bar means no flow data yet. With ICICI Breeze the <b>thin bar underneath</b> shows the orders waiting at the best prices, green for the bid size and red for the offer size: top of the book only, it changes constantly and can be faked, so treat it as a hint. None of this is the exchange's trade tape, and it describes the present; it does not predict.</p></details>
+<details><summary>What do Current move, Order flow and Alpha show in the analysis?</summary><p>For every analysed stock the summary table and the card show: the <b>current move</b> (price action today, the technicals with today's live price, order flow and the market, combined into Up / Down / Mixed signals / No clear move, with where the parts disagree), the <b>order flow</b> (an estimate of buying against selling volume built from repeated live quotes; if it has not had its 3 minutes of snapshots yet, a rough daily-volume stand-in is used and labelled) and the <b>alpha</b> verdict (whether the overlay would allow the LONG setup given its volatility, its strength against the market and the market regime, and how large a position it would suggest). A market-backdrop panel shows the regime they use; it comes from the latest scan, or a quick 30-stock scan if none has run. The capital-split option <b>Alpha overlay</b> gives capital only to allowed setups, each sized to risk about the same, and keeps the rest in cash when the market is cautious or risk-off.</p></details>
+<details><summary>What is "confirmation" and does it improve the ranking?</summary><p>Confirmation asks whether price action today, the technicals and the market all back a setup: a setup is <b>confirmed</b> when the combined reading is up and no part points strongly the other way. Suggest stocks shows it in the Confirm column. Ranking by it (60% alpha score, 40% confirmation) is off by default, because it is only worth using if it helps. <b>Evaluation &rarr; Regime overlay test</b> now ends with a ranking backtest: on every day with setups, each ranking method picks its top few and the results are compared, with a chance check (random picks from the same pool) and the correlation of each score with how trades turned out. Order flow cannot be backtested, so only a daily-volume stand-in is tested, and only if your history has volume.</p></details>
+<details><summary>What does India VIX do in the overlay?</summary><p>NSE's market-mood tool gives India VIX (the market's own expectation of volatility) with its place in the past year. The overlay uses that percentile for the "calm" part of the market score instead of the scanned stocks' own realised volatility, which lags, and treats a top-10% VIX in a falling market as risk-off. It also checks rallies: if the index is up 2% or more in 5 days but VIX has not fallen at least 3% over the week, the rally is not trusted and the market stays Cautious. The VIX figure is the last published close, so during a session it is yesterday's. If NSE gives no VIX the overlay falls back to the index's own volatility.</p></details>
+<details><summary>How does the overlay handle a sharp rally in a falling market?</summary><p>A rally can fool a market score for a few days. So the overlay downgrades the market at once but upgrades it only after 3 days in a row of the better reading, one step at a time (Risk-off, then Cautious, then Risk-on). A new Risk-on deploys 80% of the budget for its first 5 days, and Risk-on is capped at Cautious while the index is still 10% or more below its longer-term high. The banner shows the raw reading when it is being held back. This cannot catch the turn itself, only reduce how much of the rally you trust; the overlay test shows whether it paid on your data.</p></details>
+<details><summary>How do I know the overlay actually helps?</summary><p>Run <b>Evaluation &rarr; Regime overlay test</b>. It replays the plain rules on history, asks what the overlay would have said on each entry day using only data up to that day, and compares the two, including how trades did in each kind of market, whether the gain holds in both halves of the period, and a chance check (would skipping the same number of trades at random have done as well?). If trades in risk-off markets were no worse than the others on your data, the filter has nothing to offer there. Then watch the picks play out on the Evaluation tab before relying on it. A good past result is not a promise.</p></details>
+<details><summary>Where do the live prices come from?</summary><p>From ICICI Direct's Breeze API when an administrator has connected it in Settings (a badge such as <b>live · ICICI</b> shows it), and from NSE's live feed otherwise or whenever Breeze cannot answer. Breeze's session token lasts one trading day, so it has to be renewed each day. Bulk work such as sector charts uses NSE's feed once much of the day's Breeze call budget is used.</p></details>
 <details><summary>Is any of this investment advice?</summary><p>No. Everything here is information from simple rules applied to past prices. Decisions are yours; consider speaking to a SEBI-registered adviser, and never use money you cannot afford to lose.</p></details>
     </div>
   </div>
@@ -341,11 +360,25 @@
         <button class="primary" id="trRefresh">Refresh outcomes</button>
         <div class="status" id="trStatus"></div>
       </div>
+      <div class="side-section">
+        <h2>Regime overlay test</h2>
+        <div class="hint" style="margin-top:0">Tests whether the market-regime and volatility overlay would have improved the rules' results on these stocks' own history, using only what was known on each entry day. It uses the holding period and cost set under Backtest. Takes a few minutes.</div>
+        <label for="alSize">Stocks (most traded)</label>
+        <select id="alSize"><option value="30">30</option><option value="40" selected>40</option><option value="60">60</option><option value="100">100 (best for the ranking test)</option></select>
+        <label for="alMonths">History</label>
+        <select id="alMonths"><option value="12" selected>12 months</option><option value="18">18 months</option><option value="24">24 months</option></select>
+        <label for="alModel">Rule set</label>
+        <select id="alModel"><option value="trend">Trend and momentum</option><option value="sr">Support and resistance</option></select>
+        <label style="display:flex;align-items:center;gap:7px;margin:12px 0 4px;color:var(--text);font-size:13px"><input type="checkbox" id="alVix" checked style="width:auto;margin:0"> Include India VIX <span class="hint" style="margin:0">(one cached NSE call per day: adds a few minutes the first time)</span></label>
+        <button class="primary" id="alRun">Run overlay test</button>
+        <div class="status" id="alStatus"></div>
+      </div>
     </aside>
     <div class="main">
       <details class="panel" id="learnDetails" style="margin-bottom:14px" open><summary style="cursor:pointer;font-weight:700;font-size:14px">How the suggestions are learning</summary><div id="learnPanel"><div class="hint">Loading…</div></div></details>
       <div id="trResults"><div class="empty">Loading…</div></div>
       <div id="btResults"></div>
+      <div id="alResults"></div>
     </div>
   </div>
 </section>
@@ -404,6 +437,11 @@
         <div class="hint">Refreshes with the watch list below. Click a stock to add it to your list.</div>
       </div>
       <div class="side-section">
+        <h2>Current moves</h2>
+        <label class="evalchk" style="display:flex;align-items:center;gap:6px;margin:0;color:var(--text);font-size:13px"><input type="checkbox" id="movesShow" checked style="width:auto;margin:0"> Show the current move in each stock</label>
+        <div class="hint">Combines price action today, the daily technicals with today's live price, an <b>estimate</b> of order flow and the market backdrop, and shows where they disagree. Order flow is built from the snapshots taken each time this page refreshes, so it needs about 3 minutes of refreshing before it appears.</div>
+      </div>
+      <div class="side-section">
         <h2>Refresh</h2>
         <label for="liveEvery">Update every</label>
         <select id="liveEvery"><option value="30">30 seconds</option><option value="60" selected>1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="0">Off (manual)</option></select>
@@ -416,6 +454,7 @@
       <div id="liveBar"></div>
       <div id="liveMovers"></div>
       <div id="liveTable"><div class="empty">Add stock symbols in the sidebar and click Refresh now.<br>Prices come from the CM market data server and are shown next to the last end-of-day close.</div></div>
+      <div id="liveMoves"></div>
       <div id="liveRaw"></div>
     </div>
   </div>
@@ -427,6 +466,24 @@
       <h2>User guide</h2>
       <div class="hint" style="margin-top:0">The TradeTheTrend illustrated guide: what each tab does, how to read a stock card, sectors, rotation, the assistant and what to do when something looks wrong. It is also linked as <b>Guide</b> in the top bar. Information only, not investment advice.</div>
       <div class="btnrow"><a class="btnlink" href="/TradeTheTrend-User-Manual.pdf" target="_blank" rel="noopener">Open the guide (PDF)</a><a class="btnlink alt" href="/TradeTheTrend-User-Manual.pdf" download>Download</a></div>
+    </div>
+    <div class="panel" id="breezePanel">
+      <h2>ICICI Breeze (live prices)</h2>
+      <div class="hint" style="margin-top:0">Connect your ICICI Direct Breeze API and every price in the app (analysis, suggestions, Live, sector charts, Evaluation and the assistant) uses ICICI's live quote first, and NSE's feed only when Breeze can't answer. One connection is shared by everyone, so only administrators see this. The session token lasts one trading day.</div>
+      <div class="keystatus" id="brzStatus">Loading…</div>
+      <div class="hint" id="brzUsage"></div>
+      <label for="brzKey">API key (app key)</label>
+      <input type="password" id="brzKey" autocomplete="off" spellcheck="false" placeholder="Leave blank to use the saved one" />
+      <label for="brzSecret">Secret key</label>
+      <input type="password" id="brzSecret" autocomplete="off" spellcheck="false" placeholder="Leave blank to use the saved one" />
+      <label for="brzToken">Today's session token <a id="brzLogin" href="https://api.icicidirect.com/apiuser/login" target="_blank" rel="noopener" style="color:var(--accent2)">(get it from ICICI)</a></label>
+      <input type="password" id="brzToken" autocomplete="off" spellcheck="false" placeholder="The apisession number from ICICI's login page" />
+      <div class="hint">Each trading day: open the link above, sign in to ICICI Direct, then copy the number after <code>apisession=</code> in the address you land on, paste it here and click Connect. The key and secret come from the Breeze app you created in ICICI's API portal.</div>
+      <label style="display:flex;align-items:center;gap:7px;margin-top:12px;color:var(--text)"><input type="checkbox" id="brzRemember" style="width:auto;margin:0"> Remember the key and secret on this server <span class="hint" style="margin:0">(never the session token)</span></label>
+      <label style="display:flex;align-items:center;gap:7px;margin-top:6px;color:var(--text)"><input type="checkbox" id="brzPrefer" checked style="width:auto;margin:0"> Use Breeze for live prices when it is connected</label>
+      <div class="btnrow"><button class="primary" id="brzConnect">Connect</button><input type="text" id="brzSym" value="RELIANCE" aria-label="Symbol to test" style="width:130px"><button class="secondary" id="brzTest">Test a quote</button><button class="secondary" id="brzDisconnect">Disconnect</button><button class="secondary" id="brzForget">Forget saved key</button></div>
+      <div id="brzResult"></div>
+      <div class="hint">ICICI allows 100 calls a minute and 5,000 a day, counted across everything. The app keeps to 80 and 4,500, spreads calls out, remembers each quote for 30 seconds, and uses NSE's feed for bulk work such as sector charts once much of the day's budget is gone. Check ICICI's API terms: its data is licensed to the account holder, so showing it to other people through a shared app may not be allowed.</div>
     </div>
     <div class="panel" id="adminKeyPanel">
       <h2>Anthropic API key</h2>
@@ -520,10 +577,12 @@
         </div>
         <label for="anSignalModel">Sizing and funding use</label>
         <select id="anSignalModel"><option value="trend">Trend and momentum setup</option><option value="sr">Support and resistance setup</option></select>
+        <label style="display:flex;align-items:center;gap:7px;margin:12px 0 4px;color:var(--text);font-size:13px"><input type="checkbox" id="anLive" checked style="width:auto;margin:0"> Signals use today's live price <span class="hint" style="margin:0">(the latest, provisional until the close)</span></label>
         <label for="anAllocMode">How to split it</label>
         <select id="anAllocMode">
           <option value="equal">Equal split</option>
-          <option value="suggested">Suggested by the app</option>
+          <option value="suggested">Suggested by the app (calm stocks get more)</option>
+          <option value="alpha">Alpha overlay (allowed setups, equal risk, scaled by the market)</option>
         </select>
         <div id="anMaxWrap" style="display:none">
           <label for="anMaxWeight">Maximum per stock (%)</label>
@@ -560,7 +619,7 @@
   };
   _fetch("/api/auth/status").then(r => r.ok ? r.json() : null).then(d => {
     if (!d || !d.auth_enabled) return;
-    if (d.user && d.user.role !== "admin") ['adminKeyPanel', 'adminKeyHelp', 'discoverPanel'].forEach(id => { const p = document.getElementById(id); if (p) p.style.display = 'none'; });
+    if (d.user && d.user.role !== "admin") ['adminKeyPanel', 'adminKeyHelp', 'discoverPanel', 'breezePanel'].forEach(id => { const p = document.getElementById(id); if (p) p.style.display = 'none'; });
     const b = document.getElementById("logoutBtn"); b.style.display = "inline-block";
     b.addEventListener("click", async () => { await _fetch("/api/logout", { method: "POST" }); location.href = "/login"; });
   }).catch(() => {});
@@ -734,9 +793,10 @@ function currentStockCount() {
 function updateSplitHint() {
   const total = parseFloat(anTotalCapital.value) || 0;
   const n = currentStockCount();
-  const suggested = document.getElementById("anAllocMode").value === "suggested";
-  document.getElementById("anMaxWrap").style.display = suggested ? "block" : "none";
+  const suggested = document.getElementById("anAllocMode").value === "suggested", alphaMode = document.getElementById("anAllocMode").value === "alpha";
+  document.getElementById("anMaxWrap").style.display = suggested || alphaMode ? "block" : "none";
   if (!n) { anSplitHint.textContent = suggested ? "Add stocks below. The app sets each weight after it analyses them." : "Add stocks below — capital splits equally across them."; return; }
+  if (alphaMode) { anSplitHint.textContent = `Only stocks whose LONG setup the alpha overlay allows get capital. Each is sized to risk about the same (a wider stop gets less), within the cap, and only the share of your capital the market regime allows is deployed (100%, 60% or 30%); the rest stays in cash. Weights appear after the analysis.`; return; }
   if (suggested) { anSplitHint.textContent = `The app puts capital only into your stocks with a LONG setup, giving calmer stocks more, within the cap. Stocks with No trade get nothing. Weights appear after the analysis.`; return; }
   if (document.getElementById("anFunding").value === "mtf") { anSplitHint.textContent = `Each stock's share is applied to the total position, which is larger than your own capital because part is funded by MTF. The funding table after the analysis shows your own money and the funded part.`; return; }
   const each = total / n;
@@ -851,7 +911,7 @@ analyzeBtn.addEventListener("click", async () => {
   const stocks = symbols.map(symbol => ({ symbol, allocation: perStock }));
 
   const payload = { stocks, mode: document.getElementById("anAllocMode").value, total_capital: totalCapital, max_weight_pct: parseFloat(document.getElementById("anMaxWeight").value) || 35,
-    signal_model: document.getElementById("anSignalModel").value, use_mtf: document.getElementById("anFunding").value === "mtf", mtf_limit: parseFloat(document.getElementById("anMtfLimit").value) || null };
+    signal_model: document.getElementById("anSignalModel").value, live_bar: document.getElementById("anLive").checked, use_mtf: document.getElementById("anFunding").value === "mtf", mtf_limit: parseFloat(document.getElementById("anMtfLimit").value) || null };
 
   analyzeBtn.disabled = true;
   anStatus.textContent = "Fetching data and computing indicators…";
@@ -867,7 +927,7 @@ analyzeBtn.addEventListener("click", async () => {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || res.statusText);
-    renderAnalysis(data.results, data.mode, data.unallocated, data.funding);
+    renderAnalysis(data.results, data.mode, data.unallocated, data.funding, anResults, chartInstances, data.market);
     window.lastResults = data.results;
     renderRecommendPanel();
     anStatus.textContent = "Done";
@@ -887,15 +947,15 @@ analyzeBtn.addEventListener("click", async () => {
 /* ---------- Suggestions (recommend.py) ---------- */
 let recCharts = [];
 /** The same full analysis Run analysis gives (charts, both rule sets, range, holding period, funding), for the suggested stocks. */
-async function analyzeSuggested(symbols, budget, model, box) {
+async function analyzeSuggested(symbols, budget, model, box, liveBar = true) {
   recCharts.forEach(c => c.destroy());
   recCharts.length = 0;
   const syms = [...new Set(symbols)], per = syms.length ? budget / syms.length : 0;
   const res = await fetch("/api/analyze", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-    stocks: syms.map(symbol => ({ symbol, allocation: per })), mode: "equal", total_capital: budget, max_weight_pct: 35, use_mtf: false, mtf_limit: null, signal_model: model === "sr" ? "sr" : "trend" }) });
+    stocks: syms.map(symbol => ({ symbol, allocation: per })), mode: "equal", total_capital: budget, max_weight_pct: 35, use_mtf: false, mtf_limit: null, signal_model: model === "sr" ? "sr" : "trend", live_bar: liveBar }) });
   const d = await res.json();
   if (!res.ok) throw new Error(typeof d.detail === "string" ? d.detail : res.statusText);
-  renderAnalysis(d.results, d.mode, d.unallocated, d.funding, box, recCharts);
+  renderAnalysis(d.results, d.mode, d.unallocated, d.funding, box, recCharts, d.market);
   return d.results;
 }
 /** Starts a suggestion run on the server and polls it (the wide scan takes minutes, too long for one request). */
@@ -928,6 +988,9 @@ function renderRecommendPanel() {
     <label style="display:flex;align-items:center;gap:7px;margin:4px 0;color:var(--text);font-size:13px"><input type="radio" name="recSize" value="250" checked style="width:auto;margin:0"> 250 most traded <span class="hint" style="margin:0">(wider, a few minutes the first time)</span></label>
     <label style="display:flex;align-items:center;gap:7px;margin:4px 0;color:var(--text);font-size:13px"><input type="radio" name="recSize" value="30" style="width:auto;margin:0"> 30 most traded <span class="hint" style="margin:0">(faster)</span></label>
     <label style="display:flex;align-items:center;gap:7px;margin:10px 0 4px;color:var(--text);font-size:13px"><input type="checkbox" class="recLearn" checked style="width:auto;margin:0"> Use what the app has learned <span class="hint" style="margin:0">(only once it has proven itself)</span></label>
+    <label style="display:flex;align-items:center;gap:7px;margin:8px 0 4px;color:var(--text);font-size:13px"><input type="checkbox" class="recLive" checked style="width:auto;margin:0"> Signals use today's live price <span class="hint" style="margin:0">(the latest, provisional until the close; off = last close only)</span></label>
+    <label style="display:flex;align-items:center;gap:7px;margin:8px 0 4px;color:var(--text);font-size:13px"><input type="checkbox" class="recAlpha" checked style="width:auto;margin:0"> Alpha overlay <span class="hint" style="margin:0">(market regime + volatility: filters, ranks and sizes the picks; off = plain rules, equal split)</span></label>
+    <label style="display:flex;align-items:center;gap:7px;margin:8px 0 4px;color:var(--text);font-size:13px"><input type="checkbox" class="recConfirm" style="width:auto;margin:0"> Rank by confirmation <span class="hint" style="margin:0">(60% alpha score + 40% whether price action, technicals and the market agree; off until Evaluation &rarr; Regime overlay test shows it helps on your stocks)</span></label>
     <div class="hint">${ok.length ? `Using your ${ok.length} analysed stock(s) to avoid overlap.` : "No analysed holdings yet, so correlation with your portfolio is skipped. Run an analysis first for a better ranking."}</div>
     <div class="hint">Scans the 250 or the 30 most-traded cash-market stocks you choose (end-of-day history from the Bhavcopy server, current price from the CM live feed) for LONG setups, ranks by rule score and low correlation with your holdings. The first scan takes a few minutes; a finished scan is shared and reused for 15 minutes. Mechanical screen only, not advice.</div>
     <button class="primary recBtn">Suggest stocks</button>
@@ -937,19 +1000,25 @@ function renderRecommendPanel() {
   recResults.innerHTML = "";
   const btn = panel.querySelector(".recBtn"), st = panel.querySelector(".recStatus"), out = recResults;
   btn.addEventListener("click", async () => {
-    btn.disabled = true; st.className = "status recStatus"; st.textContent = "Starting the scan…"; out.innerHTML = "";
+    stopPickFlow(); btn.disabled = true; st.className = "status recStatus"; st.textContent = "Starting the scan…"; out.innerHTML = "";
     try {
       const existing = ok.map(r => ({ symbol: r.symbol, dates: r.dates, close: r.close }));
-      const d = await recRun({ budget: parseFloat(panel.querySelector(".recBudget").value) || 0, existing, model: panel.querySelector(".recModel").value, scan_size: +panel.querySelector('input[name="recSize"]:checked').value, use_learning: panel.querySelector(".recLearn").checked }, st);
+      const d = await recRun({ budget: parseFloat(panel.querySelector(".recBudget").value) || 0, existing, model: panel.querySelector(".recModel").value, scan_size: +panel.querySelector('input[name="recSize"]:checked').value, use_learning: panel.querySelector(".recLearn").checked, live_bar: panel.querySelector(".recLive").checked, alpha: panel.querySelector(".recAlpha").checked, confirm_rank: panel.querySelector(".recConfirm").checked }, st);
       const u = d.universe || {};
-      st.textContent = `Scanned ${d.scanned} stocks (${u.top_by_value ?? 0} top by traded value${u.from_sector_lists ? ", " + u.from_sector_lists + " from the sector lists" : ""})${d.failed ? ", " + d.failed + " could not be loaded" : ""}: ${d.longs_found} long setup(s).` + (d.note ? " " + d.note : "") + (u.note ? " " + u.note : "") + (d.learning && d.learning.used ? ` Ranked by what the app has learned (version ${d.learning.version}${d.learning.avoided ? ", " + d.learning.avoided + " setup(s) left out on negative evidence" : ""}).` : " Ranked by the plain rules (what the app has learned is not in use yet: see Evaluation).");
+      st.textContent = `Scanned ${d.scanned} stocks (${u.top_by_value ?? 0} top by traded value${u.from_sector_lists ? ", " + u.from_sector_lists + " from the sector lists" : ""})${d.failed ? ", " + d.failed + " could not be loaded" : ""}: ${d.longs_found} long setup(s).` + (d.note ? " " + d.note : "") + (u.note ? " " + u.note : "") + (d.market && d.alpha && d.alpha.on ? ` Market: ${d.market.label}${d.market.score != null ? " (" + d.market.score + "/100)" : ""}.` : "") + (d.confirm_rank ? " Ranked by the alpha score plus confirmation." : "") + (d.live_requested ? ` Signals use today's live price for ${d.live_bars || 0} of ${d.scanned} stocks (the rest use the last close).` : " Signals use the last close only.") + (d.learning && d.learning.used ? ` Ranked by what the app has learned (version ${d.learning.version}${d.learning.avoided ? ", " + d.learning.avoided + " setup(s) left out on negative evidence" : ""}).` : " Ranked by the plain rules (what the app has learned is not in use yet: see Evaluation).");
       let savedIds = [];
       if ((d.skipped_by_price || []).length) st.textContent += " Skipped because the price has already moved: " + d.skipped_by_price.map(x => `${x.symbol} (${x.reason})`).join(", ") + ".";
       if (d.picks.length) {
         await evalReady;
         savedIds = evalStore.add(d.picks.map(p => ({ symbol: p.symbol, as_of: String(p.as_of).slice(0, 10), entry: p.entry, stop_loss: p.stop_loss, target: p.target, score: p.score, hold_days: p.hold_days ?? null, model: p.model, setup: p.setup })), "system").ids;
       }
-      if (d.picks.length) out.innerHTML = `<div class="panel"><h2>Suggested additions</h2><div class="result-scroll"><table><thead><tr><th>Symbol</th><th>Rule set</th><th>Score</th><th>RSI</th><th>Corr. to portfolio</th><th>Entry</th><th>CMP</th><th>Today</th><th title="Expected net return learned from past setups found in the same conditions, and how many such setups it rests on">Learned edge</th><th>Stop</th><th>Target</th><th>Hold</th><th>52w low</th><th>52w high</th><th>Qty</th><th>Invested</th></tr></thead><tbody>${d.picks.map(p => `<tr><td>${escapeHtml(p.symbol)}</td><td>${modelBadge(p)}</td><td>${p.score}</td><td>${p.rsi}</td><td>${p.correlation ?? "—"}</td><td>₹${p.entry}</td><td>${p.cmp != null ? "₹" + p.cmp + (p.cmp_source === "live" ? ' <span class="badge target">live</span>' : p.cmp_source === "eod" ? ' <span class="badge expired" title="Live price unavailable">EOD</span>' : "") : "—"}</td><td>${p.cmp_change_pct != null ? pct(p.cmp_change_pct) : "—"}</td><td>${p.learned_edge != null ? pct(p.learned_edge) + ' <span class="hint" style="margin:0">n=' + p.learned_n + "</span>" : "—"}</td><td>₹${p.stop_loss}</td><td>₹${p.target}</td><td>${holdShort(p.hold)}</td><td>${p.week52?.status === "ok" ? fmtMoney(p.week52.low) : "—"}</td><td>${p.week52?.status === "ok" ? fmtMoney(p.week52.high) : "—"}</td><td>${p.quantity}</td><td>₹${p.invested.toLocaleString("en-IN")}</td></tr>`).join("")}</tbody></table></div><details class="trades"><summary>Why these holding periods</summary>${d.picks.map(p => `<div style="margin:8px 0"><b>${escapeHtml(p.symbol)}</b>: ${p.hold?.status === "proposed" ? "about " + p.hold.days + " trading days" : "none proposed"}<ul class="signal-reasons">${(p.hold?.reasoning || []).map(x => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>`).join("")}</details><button class="linkish btPicks" style="width:auto;padding:8px 14px">Backtest these picks</button><div class="hint">Quantity and invested use the current market price (CMP), and setups already past their stop or target at that price are skipped. These are saved to your Evaluation list as System picks, on this computer and not on the server, so you can check how they play out.</div></div>`;
+      if (!d.picks.length) out.innerHTML = `<div class="panel"><h2>No suggestions to show</h2><div class="hint" style="margin-top:0">The scan found ${d.longs_total ?? d.longs_found} setup(s) with a LONG signal, but none can be shown right now:</div>
+        <ul class="signal-reasons"><li>${d.stale_skipped || 0} left out because their latest price data is out of date (a delisted, renamed or wrong ticker)</li><li>${(d.skipped_by_price || []).length} left out because the current price has already passed the stop or the target</li><li>${d.held_skipped || 0} left out because you already hold them in the analysis</li>${d.alpha && d.alpha.denied_count ? `<li>${d.alpha.denied_count} left out by the alpha overlay (${escapeHtml(d.market ? d.market.label : "")} market): ${d.alpha.denied.slice(0, 6).map(x => escapeHtml(x.symbol)).join(", ")}${d.alpha.denied_count > 6 ? " and more" : ""}. Untick the overlay to see them.</li>` : ""}${d.learning && d.learning.avoided ? `<li>${d.learning.avoided} left out because what the app has learned says to avoid them</li>` : ""}</ul>
+        ${(d.skipped_by_price || []).length ? `<div class="hint">Price already moved: ${d.skipped_by_price.map(x => escapeHtml(x.symbol) + " (" + escapeHtml(x.reason) + ")").join(", ")}.</div>` : ""}
+        <div class="hint">Try again in a few minutes, switch the Rule set to <b>Either</b>, or scan the 250 most traded. Information only, not investment advice.</div></div>`;
+      if (d.picks.length) out.innerHTML = `<div class="panel"><h2>Suggested additions</h2>${regimeBanner(d)}<div class="result-scroll"><table><thead><tr><th>Symbol</th><th>Rule set</th><th>Score</th><th>RSI</th><th title="Overlay score out of 100: rule score, strength against the market, volatility fit, market regime">Alpha</th><th title="Average daily range as % of price">ATR %</th><th title="3-month return minus the market index's, in percentage points">RS 3m</th><th title="Confirmation: do price action, technicals and the market back this setup? A tick means an up reading with no part strongly against it. Shown as score (parts agreeing of parts available).">Confirm</th><th title="Estimated buying vs selling volume (green / red). A dashed outline is a rough daily-volume stand-in; the thin bar underneath is the waiting bid vs offer size at the best prices.">Order flow</th><th>Corr. to portfolio</th><th>Entry</th><th>CMP</th><th>Today</th><th title="Expected net return learned from past setups found in the same conditions, and how many such setups it rests on">Learned edge</th><th>Stop</th><th>Target</th><th>Hold</th><th>52w low</th><th>52w high</th><th>Qty</th><th>Invested</th><th title="Rupees lost if the stop is hit">Risk at stop</th></tr></thead><tbody>${d.picks.map(p => `<tr><td>${escapeHtml(p.symbol)}</td><td>${modelBadge(p)}</td><td>${p.score}</td><td>${p.rsi}</td><td>${p.alpha ? p.alpha.score : "—"}</td><td>${p.alpha && p.alpha.atr_pct != null ? p.alpha.atr_pct : "—"}</td><td>${p.alpha && p.alpha.rs63 != null ? pct(p.alpha.rs63) : "—"}</td><td title="${p.confirmation ? escapeHtml((p.confirmation.conflicts || []).join(" ") || p.confirmation.label) : ""}">${p.confirmation ? (p.confirmation.confirmed ? "✓ " : "") + (p.confirmation.score >= 0 ? "+" : "") + p.confirmation.score.toFixed(2) + " <span class=\"hint\" style=\"margin:0\">(" + p.confirmation.agree + "/" + p.confirmation.available + ")</span>" : "—"}</td><td class="flowcell" data-sym="${escapeHtml(p.symbol)}">${flowBar({ live: p.flow, standin: p.flow_daily, book: p.book })}</td><td>${p.correlation ?? "—"}</td><td>₹${p.entry}${p.basis === "live" ? ' <span class="badge open" title="Found using today\'s live price. Provisional until the close: the setup can change by then.">live bar</span>' : ""}</td><td>${p.cmp != null ? "₹" + p.cmp + (p.cmp_source === "live" ? ' <span class="badge target">live' + (p.cmp_provider === "breeze" ? " · ICICI" : "") + '</span>' : p.cmp_source === "eod" ? ' <span class="badge expired" title="Live price unavailable">EOD</span>' : "") : "—"}</td><td>${p.cmp_change_pct != null ? pct(p.cmp_change_pct) : "—"}</td><td>${p.learned_edge != null ? pct(p.learned_edge) + ' <span class="hint" style="margin:0">n=' + p.learned_n + "</span>" : "—"}</td><td>₹${p.stop_loss}</td><td>₹${p.target}</td><td>${holdShort(p.hold)}</td><td>${p.week52?.status === "ok" ? fmtMoney(p.week52.low) : "—"}</td><td>${p.week52?.status === "ok" ? fmtMoney(p.week52.high) : "—"}</td><td>${p.quantity}${p.weight_pct != null ? ' <span class="hint" style="margin:0">(' + p.weight_pct + "%)</span>" : ""}</td><td>₹${p.invested.toLocaleString("en-IN")}</td><td>${p.risk_amount != null ? "₹" + p.risk_amount.toLocaleString("en-IN") : "—"}</td></tr>`).join("")}</tbody></table></div><details class="trades"><summary>Why these holding periods</summary>${d.picks.map(p => `<div style="margin:8px 0"><b>${escapeHtml(p.symbol)}</b>: ${p.hold?.status === "proposed" ? "about " + p.hold.days + " trading days" : "none proposed"}<ul class="signal-reasons">${(p.hold?.reasoning || []).map(x => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>`).join("")}</details><button class="linkish btPicks" style="width:auto;padding:8px 14px">Backtest these picks</button><div class="hint"><b>Order flow bars:</b> green is estimated buying volume and red selling volume; a dashed outline marks a rough daily-volume stand-in used until live flow has built up (about 3 minutes of refreshing); the thin bar is the waiting bid against offer size at the best prices (top of the book only). These are estimates, not the exchange tape. The bars refresh about every 45 seconds while this page is open. <span class="flowstamp"></span></div>
+      <div class="hint">Quantity and invested use the current market price (CMP), and setups already past their stop or target at that price are skipped. These are saved to your Evaluation list as System picks, on this computer and not on the server, so you can check how they play out.</div></div>`;
+      startPickFlow(d.picks.map(p => p.symbol), out);
       out.querySelector(".btPicks")?.addEventListener("click", () => {
         evalSelected.clear();
         savedIds.forEach(id => evalSelected.add(id));
@@ -966,7 +1035,7 @@ function renderRecommendPanel() {
         wire();
         const abox = document.getElementById("recAnalysis");
         try {
-          const results = await analyzeSuggested(d.picks.map(p => p.symbol), parseFloat(panel.querySelector(".recBudget").value) || 0, d.model, abox);
+          const results = await analyzeSuggested(d.picks.map(p => p.symbol), parseFloat(panel.querySelector(".recBudget").value) || 0, d.model, abox, panel.querySelector(".recLive").checked);
           await evalReady;
           const r = evalStore.add(evalItemsFor(results, new Set(d.picks.map(p => p.symbol))), "system");
           r.ids.forEach(id => evalSelected.add(id));
@@ -988,6 +1057,40 @@ function srLines(r) {
   const line = (z, kind) => ({ label: `${kind === "S" ? "Support" : "Resistance"} ${z.level} (${z.touches}x)`, data: r.dates.map(() => z.level),
     borderColor: kind === "S" ? "#5fd4a0" : "#f08a8a", borderDash: [6, 4], pointRadius: 0, borderWidth: 1, tension: 0 });
   return [...(lv.support || []).slice(0, 2).map(z => line(z, "S")), ...(lv.resistance || []).slice(0, 2).map(z => line(z, "R"))];
+}
+const MV_BADGE = m => `<span class="badge ${m.direction === "up" ? "target" : m.direction === "down" ? "stopped" : m.direction === "mixed" ? "expired" : ""}">${escapeHtml(m.label)}</span>`;
+function moveCell(r) {
+  const m = r.current_move;
+  if (!m) return `<span class="hint" style="margin:0" title="${escapeHtml(r.move_note || r.extras_error || "")}">—</span>`;
+  return `${MV_BADGE(m)} <b>${m.score >= 0 ? "+" : ""}${m.score.toFixed(2)}</b>`;
+}
+function flowCell(r) {
+  return flowBar({ live: r.flow, standin: r.flow_standin, book: r.book });
+}
+function alphaCell(r) {
+  const a = r.alpha;
+  if (!a) return "—";
+  const part = (label, v) => !v.applies ? "" : v.allowed ? `<span class="pos" title="Allowed by the overlay: alpha score ${v.score}, size ${Math.round(v.size_mult * 100)}%">${label} ✓ ${v.score}</span>` : `<span class="neg" title="${escapeHtml(v.reason)}">${label} ✗</span>`;
+  return [part("Trend", a.trend), part("S/R", a.sr)].filter(Boolean).join("<br>") || `<span class="hint" style="margin:0" title="${escapeHtml(a.trend.reason)}">no LONG setup</span>`;
+}
+function renderMoveAlpha(r, market) {
+  const m = r.current_move, f = r.flow || {}, s = r.flow_standin, a = r.alpha;
+  if (!m && !a) return r.extras_error ? `<div class="hint warn" style="margin-bottom:10px">The current move, order flow and alpha verdict could not be worked out: ${escapeHtml(r.extras_error)}</div>` : "";
+  let flowHtml;
+  if (f.available) flowHtml = `<b>Live estimate:</b> ${Math.round(100 * f.buy_volume / ((f.buy_volume + f.sell_volume) || 1))}% buying over about ${Math.max(1, Math.round(f.span_s / 60))} minutes (${f.samples} snapshots); ${escapeHtml(f.basis || "")}.`;
+  else flowHtml = `${escapeHtml(f.reason || "Order flow is not available yet.")}${s ? ` A rough daily-volume stand-in reads ${Math.round(100 * s.buy_volume / ((s.buy_volume + s.sell_volume) || 1))}% buying over the last ${s.samples} days, and the current move uses that for now.` : ""} The live estimate builds while a stock is refreshing on the Live tab (about 3 minutes).`;
+  const mv = m ? `<div>${MV_BADGE(m)} <b>${m.score >= 0 ? "+" : ""}${m.score.toFixed(2)}</b>${m.confidence ? ` · ${m.confidence} confidence · ${m.agree} of ${m.available} parts agree` : ""} <span class="hint" style="margin:0">(${m.provider === "breeze" ? "ICICI" : "NSE"} price${m.age_seconds != null ? ", " + fmtAge(m.age_seconds) : ""})</span></div>
+      ${(m.conflicts || []).length ? `<ul class="signal-reasons" style="margin:6px 0 0">${m.conflicts.map(c => `<li class="warn">${escapeHtml(c)}</li>`).join("")}</ul>` : ""}
+      <details class="trades"><summary>How each part reads</summary><ul class="signal-reasons">${Object.values(m.components).map(k => `<li><b>${escapeHtml(k.name)}</b> ${k.score == null ? "(not available)" : "(" + (k.score >= 0 ? "+" : "") + k.score.toFixed(2) + ", weight " + Math.round(k.weight * 100) + "%)"}<ul>${k.notes.map(n => `<li>${escapeHtml(n)}</li>`).join("")}</ul></li>`).join("")}</ul></details>`
+    : `<div class="hint" style="margin-top:0">${escapeHtml(r.move_note || "The current move could not be read.")}</div>`;
+  const av = a ? (() => {
+    const row = (label, v) => !v.applies ? "" : `<li><b>${label}:</b> ${v.allowed ? `<span class="pos">allowed</span> (alpha score ${v.score}, position size ${Math.round(v.size_mult * 100)}% of normal)` : `<span class="neg">left out</span>: ${escapeHtml(v.reason)}`}</li>`;
+    const band = a.atr_band === "ok" ? "within the 1% to 5.5% band" : a.atr_band === "too_quiet" ? "too quiet (under 1%)" : a.atr_band === "too_wild" ? "too volatile (over 5.5%)" : "unknown";
+    return `<div>Average daily range <b>${a.atr_pct ?? "—"}%</b> of price (${band}) · 3-month return ${a.ret63 != null ? a.ret63 + "%" : "—"}${a.rs63 != null ? ", " + (a.rs63 >= 0 ? "ahead of" : "behind") + " the market by " + Math.abs(a.rs63) + " points" : ""} · market <b>${escapeHtml(a.label || (a.state === "unknown" ? "unknown" : a.state))}</b></div>
+      <ul class="signal-reasons" style="margin:6px 0 0">${row("Trend setup", a.trend)}${row("Support/resistance setup", a.sr)}${!a.trend.applies && !a.sr.applies ? `<li>${escapeHtml(a.trend.reason)}</li>` : ""}</ul>`;
+  })() : "";
+  return `<div class="holdgrid" style="margin-bottom:14px"><div class="holdbox"><h4>Current move</h4>${mv}<div style="margin-top:10px"><b>Order flow</b> (an estimate, not the exchange tape)<div style="margin:4px 0">${flowBar({ live: f, standin: s, book: r.book })}</div><div class="hint" style="margin:0">${flowHtml}</div></div></div>
+    <div class="holdbox"><h4>Alpha overlay</h4>${av || '<div class="hint" style="margin-top:0">Not available.</div>'}<div class="hint" style="margin-top:8px">The overlay filters setups by volatility, strength against the market and the market regime, and sizes them to risk about the same. Information only, not investment advice.</div></div></div>`;
 }
 function srCell(r) {
   const s = r.sr_signal;
@@ -1035,7 +1138,7 @@ function cmpAsOf(r) {
   const src = r.cmp_source || "eod";
   const when = src === "eod" ? fmtDate(r.ltp_date) : shortStamp(r.cmp_as_of);
   const cls = src === "live" ? "target" : src === "eod" ? "expired" : "";
-  return `<span class="badge ${cls}" ${r.cmp_note ? `title="${escapeHtml(r.cmp_note)}"` : ""}>${CMP_SRC[src] || src}</span> ${escapeHtml(when || "")}`;
+  return `<span class="badge ${cls}" ${r.cmp_note ? `title="${escapeHtml(r.cmp_note)}"` : ""}>${CMP_SRC[src] || src}${r.cmp_provider === "breeze" && src !== "eod" ? " · ICICI" : ""}</span> ${escapeHtml(when || "")}`;
 }
 /** Does the setup (levels from the last close) still hold at today's price? */
 function renderCmpLine(r) {
@@ -1045,7 +1148,7 @@ function renderCmpLine(r) {
   const move = c.pct_from_entry == null ? "" : `${c.pct_from_entry >= 0 ? "+" : "−"}${Math.abs(c.pct_from_entry)}% from the entry`;
   if (c.status === "below_stop") return `<p class="caveat warn" style="margin:8px 0 0">The current price ₹${r.cmp} (${src}) is already at or below the stop, so this setup no longer applies as written.</p>`;
   if (c.status === "above_target") return `<p class="caveat warn" style="margin:8px 0 0">The current price ₹${r.cmp} (${src}) has already reached the target, so this setup no longer applies as written.</p>`;
-  return `<p class="caveat" style="margin:8px 0 0">Current price ₹${r.cmp} (${src}): ${move}${c.reward_risk_now != null ? `, reward:risk ${c.reward_risk_now} if bought now` : ""}. The entry, stop and target come from the last close and change once a day.</p>`;
+  return `<p class="caveat" style="margin:8px 0 0">Current price ₹${r.cmp} (${src}): ${move}${c.reward_risk_now != null ? `, reward:risk ${c.reward_risk_now} if bought now` : ""}. The entry, stop and target come from ${r.signal_basis === "live" ? "today's live price and can still change until the close" : "the last close and change once a day"}.</p>`;
 }
 function ltpDateHtml(r) {
   if (!r.ltp_date) return "—";
@@ -1157,7 +1260,7 @@ function renderSignal(sig, r) {
   </div>`;
 }
 
-function renderAnalysis(results, mode, unallocated, fsum, target = anResults, charts = chartInstances) {
+function renderAnalysis(results, mode, unallocated, fsum, target = anResults, charts = chartInstances, market = null) {
   const ok = results.filter(r => !r.error);
   const totalAlloc = results.reduce((s, r) => s + (r.allocation || 0), 0);
   const totalInvested = ok.reduce((s, r) => s + (r.invested || 0), 0);
@@ -1178,14 +1281,23 @@ function renderAnalysis(results, mode, unallocated, fsum, target = anResults, ch
         : un.pct > 0.05 ? `<p class="caveat warn" style="margin:10px 0 0">₹${un.amount.toLocaleString("en-IN")} (${un.pct}%) is unallocated, because the cap stops the ${longs} LONG stock${longs > 1 ? "s" : ""} from taking all of it. Raise "Maximum per stock" or add more stocks to deploy it.</p>` : ""}
       <div class="result-scroll" style="margin-top:10px"><table><thead><tr><th>Symbol</th><th>Weight</th><th>Yearly volatility</th><th>Basis</th></tr></thead><tbody>${ok.map(r => `<tr><td>${escapeHtml(r.symbol)}</td><td>${r.weight_pct}%</td><td>${r.alloc_basis?.vol_pct != null ? r.alloc_basis.vol_pct + "%" : "—"}${r.alloc_basis?.vol_estimated ? ' <span class="warn" title="Not enough history; the median of your other LONG stocks was used">(estimated)</span>' : ""}</td><td>${escapeHtml(r.alloc_basis?.basis || "")}</td></tr>`).join("")}</tbody></table></div></div>`;
   }
+  if (mode === "alpha") {
+    const un = unallocated || { pct: 0, amount: 0 }, longs = ok.filter(r => r.weight_pct > 0).length;
+    html += `<div class="panel"><h2>How the capital was split (alpha overlay)</h2>
+      <div class="hint" style="margin-top:0">Only stocks whose LONG setup the overlay allows, and that still holds at today's price, get capital. Each is sized so that it would lose about the same amount if its stop were hit, within the cap, and only the share of your capital the market regime allows is deployed. The rest stays in cash. These are mechanical rules, not advice.</div>
+      ${!longs ? `<p class="caveat warn" style="margin:10px 0 0">None of your stocks passes the overlay right now, so nothing was allocated and all ₹${(un.amount || 0).toLocaleString("en-IN")} is kept in cash.</p>` : un.pct > 0.05 ? `<p class="caveat" style="margin:10px 0 0">₹${un.amount.toLocaleString("en-IN")} (${un.pct}%) is kept in cash: ${market && market.exposure < 1 ? "the market regime allows deploying " + Math.round(market.exposure * 100) + "% of your capital, and " : ""}stocks the overlay left out get nothing.</p>` : ""}
+      <div class="result-scroll" style="margin-top:10px"><table><thead><tr><th>Symbol</th><th>Weight</th><th>Why</th></tr></thead><tbody>${ok.map(r => `<tr><td>${escapeHtml(r.symbol)}</td><td>${r.weight_pct}%</td><td style="white-space:normal;text-align:left">${escapeHtml(r.alloc_basis?.basis || "")}</td></tr>`).join("")}</tbody></table></div></div>`;
+  }
   html += renderFundingPanel(ok, fsum);
+  html += market ? `<div class="panel"><h2>Market backdrop</h2>${regimeBanner({ budget: 0, market, alpha: { on: true, denied_count: 0, denied: [], sizing: null } })}<div class="hint">From the latest scan${market.scanned_at ? " (" + escapeHtml(String(market.scanned_at)) + ")" : ""}. The current move and the alpha verdict on each stock below use it.</div></div>`
+    : `<div class="panel"><h2>Market backdrop</h2><div class="hint" style="margin-top:0">The market regime is unknown: no scan finished in time. The current move leaves the regime out, and the alpha overlay cannot apply its market rules. Run <b>Suggest stocks</b> once, then analyse again.</div></div>`;
   html += `<div class="panel"><h2>Summary</h2><div class="result-scroll"><table>
-    <thead><tr><th>Symbol</th><th>Weight</th><th>Allocated</th><th>CMP</th><th>CMP as of</th><th>Qty</th><th>Invested</th><th>Leftover</th><th>Trend signal</th><th>Entry</th><th>Stop loss</th><th>Target</th><th>Hold</th><th>52w low</th><th>52w high</th><th>S/R signal</th></tr></thead>
+    <thead><tr><th>Symbol</th><th>Weight</th><th>Allocated</th><th>CMP</th><th>CMP as of</th><th>Qty</th><th>Invested</th><th>Leftover</th><th>Trend signal</th><th>Entry</th><th>Stop loss</th><th>Target</th><th>Hold</th><th>52w low</th><th>52w high</th><th>S/R signal</th><th title="Price action, technicals, order flow and the market, combined">Current move</th><th title="Estimated buying vs selling volume">Order flow</th><th title="The alpha overlay's verdict on the LONG setup (volatility, strength against the market, regime)">Alpha</th></tr></thead>
     <tbody>${results.map(r => r.error
-      ? `<tr><td>${escapeHtml(r.symbol)}</td><td colspan="15" style="color:var(--danger)">${escapeHtml(r.error)}</td></tr>`
+      ? `<tr><td>${escapeHtml(r.symbol)}</td><td colspan="18" style="color:var(--danger)">${escapeHtml(r.error)}</td></tr>`
       : `<tr><td>${escapeHtml(r.symbol)}${(r.corporate_adjustments||[]).length ? ' <span title="Split/bonus adjusted" style="color:#c47f00">CA</span>' : ''}</td><td>${r.weight_pct != null ? r.weight_pct + "%" : "—"}</td><td>₹${(r.allocation||0).toLocaleString("en-IN")}</td><td>${r.latest_price ?? "—"}${r.cmp_change_pct != null ? ` <span class="${r.cmp_change_pct >= 0 ? "pos" : "neg"}" style="font-size:12px">${r.cmp_change_pct >= 0 ? "+" : "−"}${Math.abs(r.cmp_change_pct)}%</span>` : ""}</td><td>${cmpAsOf(r)}</td><td>${r.quantity ?? "—"}</td><td>₹${(r.invested||0).toLocaleString("en-IN")}</td><td>₹${(r.leftover||0).toLocaleString("en-IN")}</td>
           <td>${r.trade_signal?.signal === "LONG" ? "<b style='color:var(--accent)'>LONG</b>" : "<span style='color:var(--muted)'>No trade</span>"}</td>
-          <td>${r.trade_signal?.entry ?? "—"}</td><td>${r.trade_signal?.stop_loss ?? "—"}</td><td>${r.trade_signal?.target ?? "—"}</td><td>${holdShort(r.hold)}</td><td>${r.week52?.status === "ok" ? fmtMoney(r.week52.low) : "—"}</td><td>${r.week52?.status === "ok" ? fmtMoney(r.week52.high) : "—"}</td><td>${srCell(r)}</td></tr>`
+          <td>${r.trade_signal?.entry ?? "—"}</td><td>${r.trade_signal?.stop_loss ?? "—"}</td><td>${r.trade_signal?.target ?? "—"}</td><td>${holdShort(r.hold)}</td><td>${r.week52?.status === "ok" ? fmtMoney(r.week52.low) : "—"}</td><td>${r.week52?.status === "ok" ? fmtMoney(r.week52.high) : "—"}</td><td>${srCell(r)}</td><td>${moveCell(r)}</td><td>${flowCell(r)}</td><td>${alphaCell(r)}</td></tr>`
     ).join("")}</tbody>
   </table></div></div>`;
 
@@ -1197,9 +1309,10 @@ function renderAnalysis(results, mode, unallocated, fsum, target = anResults, ch
     card.className = "stock-card";
     card.innerHTML = `
       <h3>${escapeHtml(r.symbol)}</h3>
-      <div class="meta">${r.weight_pct != null ? "Weight " + r.weight_pct + "% · " : ""}${r.annual_vol_pct != null ? "Volatility " + r.annual_vol_pct + "% a year · " : ""}CMP ₹${r.latest_price} (${cmpAsOf(r)}) · signals from the close of ${ltpDateHtml(r)} · MA20 ₹${r.moving_average_20 ?? "—"} · MA50 ₹${r.moving_average_50 ?? "—"} · Qty ${r.quantity ?? "—"} · Invested ₹${(r.invested||0).toLocaleString("en-IN")} · Leftover ₹${(r.leftover||0).toLocaleString("en-IN")}</div>
+      <div class="meta">${r.weight_pct != null ? "Weight " + r.weight_pct + "% · " : ""}${r.annual_vol_pct != null ? "Volatility " + r.annual_vol_pct + "% a year · " : ""}CMP ₹${r.latest_price} (${cmpAsOf(r)}) · ${r.signal_basis === "live" ? "signals include today's live price (" + fmtDate(r.signal_date) + ", provisional until the close)" : "signals from the close of " + ltpDateHtml(r)} · MA20 ₹${r.moving_average_20 ?? "—"} · MA50 ₹${r.moving_average_50 ?? "—"} · Qty ${r.quantity ?? "—"} · Invested ₹${(r.invested||0).toLocaleString("en-IN")} · Leftover ₹${(r.leftover||0).toLocaleString("en-IN")}</div>
       ${renderCaNotes(r)}
       ${renderSignal(r.trade_signal, r)}
+      ${renderMoveAlpha(r, market)}
       ${renderSrSignal(r)}
       ${renderRangeAndHold(r)}
       ${renderCostBox(r)}
@@ -1659,10 +1772,136 @@ document.getElementById("discCopy").addEventListener("click", async () => {
   setTimeout(() => { copy.textContent = "Copy list"; }, 2000);
 });
 
+/* ================= Alpha overlay: regime banner and the overlay test ================= */
+function regimeBanner(d) {
+  const m = d.market, a = d.alpha || {};
+  if (!a.on || !m) return `<div class="hint" style="margin:0 0 8px">Alpha overlay is off: no market filter, and the budget is split equally.</div>`;
+  const cls = m.state === "risk_on" ? "pos" : m.state === "risk_off" ? "neg" : "warn", s = a.sizing || {};
+  return `<div class="holdbox" style="margin-bottom:10px"><h4>Market regime and sizing</h4>
+    <div><b class="${cls}">${escapeHtml(m.label)}</b>${m.score != null ? ` · score ${m.score}/100` : ""}${m.state_age ? ` · ${m.state_age} day${m.state_age === 1 ? "" : "s"} in this state` : ""}${m.vix_level != null ? ` · India VIX ${m.vix_level} (${Math.round(m.vix_percentile)}th percentile of the year${m.vix_chg_1w != null ? ", " + (m.vix_chg_1w >= 0 ? "+" : "") + m.vix_chg_1w + "% over the week" : ""})` : ""}${m.raw_state && m.raw_state !== m.state ? ` · raw reading today: ${escapeHtml(({ risk_on: "Risk-on", cautious: "Cautious", risk_off: "Risk-off" })[m.raw_state] || m.raw_state)} (not yet confirmed)` : ""} · ${m.stocks ?? "—"} stocks in the index${m.state !== "unknown" ? ` · deploying ${Math.round((m.exposure || 1) * 100)}% of the budget` : ""}</div>
+    <ul class="signal-reasons" style="margin:6px 0 0">${(m.reasons || []).map(x => `<li>${escapeHtml(x)}</li>`).join("")}</ul>
+    ${s.deployable != null ? `<div class="hint">Budget ${rupee(d.budget)}: up to ${rupee(s.deployable)} deployed, ${rupee(s.invested)} invested, ${rupee(s.cash_reserved)} kept in cash. If every pick hit its stop the loss would be about ${rupee(s.total_risk)} (${s.total_risk_pct}% of the budget). Each pick is sized to risk about the same.</div>` : ""}
+    ${a.denied_count ? `<details class="trades"><summary>${a.denied_count} setup(s) left out by the overlay</summary><ul class="signal-reasons">${a.denied.map(x => `<li><b>${escapeHtml(x.symbol)}</b>: ${escapeHtml(x.reason)}</li>`).join("")}${a.denied_count > a.denied.length ? "<li>and more…</li>" : ""}</ul></details>` : ""}</div>`;
+}
+
+const AL_VERDICT = { helped: ["Helped", "pos"], mixed: ["Mixed result", "warn"], did_not_help: ["Did not help", "neg"], too_few: ["Too few trades to judge", ""] };
+const AL_REGIME = { risk_on: "Risk-on", cautious: "Cautious", risk_off: "Risk-off", unknown: "Unknown (first 60 days)" };
+function alRow(label, x) {
+  return `<tr><td>${label}</td><td class="r">${x.n}</td><td class="r">${x.win_rate != null ? x.win_rate + "%" : "—"}</td><td class="r">${pct(x.avg_return_pct)}</td><td class="r">${x.avg_r ?? "—"}</td><td class="r">${x.profit_factor ?? "—"}</td><td class="r">${x.max_drawdown_r ?? "—"}</td><td class="r">${pct(x.worst_pct)}</td></tr>`;
+}
+function renderAlphaLab(r, out) {
+  const v = AL_VERDICT[r.verdict.label] || ["", ""], head = "<th>Trades</th><th class='r'>Win rate</th><th class='r'>Avg return</th><th class='r'>Avg R</th><th class='r'>Profit factor</th><th class='r'>Worst losing run (R)</th><th class='r'>Worst trade</th>";
+  let html = `<h2 style="margin:14px 0 8px">Regime overlay test</h2>
+    <div class="panel" style="padding:10px 12px"><b class="${v[1]}">${v[0]}</b><div style="margin-top:4px;font-size:13px;line-height:1.55">${escapeHtml(r.verdict.text)}</div>
+    <div class="hint">${r.stocks} stocks (of ${r.asked_symbols} asked) · ${escapeHtml(r.period ? r.period[0] + " to " + r.period[1] : "")} · ${r.trades} closed trades · rule set: ${r.params.model === "sr" ? "support and resistance" : "trend and momentum"} · max hold ${r.params.max_hold} days · cost ${r.params.cost_pct}%${r.vix ? (r.vix.used ? ` · India VIX loaded for ${r.vix.coverage_pct}% of days` : r.vix.requested ? ` · India VIX not used (only ${r.vix.coverage_pct}% of days could be loaded)` : "") : ""}${r.regime_now ? ` · the market on the last day: <b>${escapeHtml(r.regime_now.label)}</b>${r.regime_now.score != null ? " (" + r.regime_now.score + "/100)" : ""}` : ""}</div></div>
+    <div class="panel" style="padding:8px 10px"><div class="result-scroll"><table class="compact"><thead><tr><th></th>${head.replace("<th>Trades</th>", "<th class='r'>Trades</th>")}</tr></thead><tbody>${alRow("Plain rules (every trade)", r.baseline)}${alRow("With the overlay (skips some, sizes by regime)", r.overlay)}</tbody></table></div>
+    <div class="hint">R is a trade's return divided by its stop distance, so a trade that loses its full stop is −1R whatever the stock. The overlay row is weighted by position size (100% risk-on, 60% cautious, 30% risk-off) and deploys less money, so compare the per-trade figures and the drawdown rather than totals.</div></div>
+    <div class="panel" style="padding:8px 10px"><h2 style="margin:4px 4px 6px">The plain rules' trades, by the market they were entered in</h2><div class="result-scroll"><table class="compact"><thead><tr><th>Market</th><th class="r">Share of days</th>${head}</tr></thead><tbody>${
+      ["risk_on", "cautious", "risk_off", "unknown"].filter(k => r.by_regime[k]).map(k => { const x = r.by_regime[k];
+        return `<tr><td>${AL_REGIME[k]}</td><td class="r">${r.days_by_regime[k] != null ? r.days_by_regime[k] + "%" : "—"}</td><td class="r">${x.n}</td><td class="r">${x.win_rate}%</td><td class="r">${pct(x.avg_return_pct)}</td><td class="r">${x.avg_r}</td><td class="r">${x.profit_factor ?? "—"}</td><td class="r">${x.max_drawdown_r}</td><td class="r">${pct(x.worst_pct)}</td></tr>`; }).join("")}</tbody></table></div>
+    <div class="hint">This is the real test: if cautious and risk-off entries were no worse than risk-on ones, the market regime adds nothing on this data.${Object.keys(r.skipped_because).length ? " The overlay skipped " + r.skipped + " trades: " + Object.entries(r.skipped_because).map(([k, n]) => n + " (" + escapeHtml(k) + ")").join(", ") + "." : ""}</div></div>`;
+  if (r.halves) html += `<div class="panel" style="padding:8px 10px"><h2 style="margin:4px 4px 6px">Is it stable? First half against second half</h2><div class="result-scroll"><table class="compact"><thead><tr><th>Period</th><th></th>${head}</tr></thead><tbody>${
+    ["first", "second"].map(k => alRow(k === "first" ? "First half" : "Second half", { ...r.halves[k].baseline }).replace("</td>", "</td><td>Plain rules</td>") + alRow("", { ...r.halves[k].overlay }).replace("<td></td>", "<td></td><td>Overlay</td>")).join("")}</tbody></table></div></div>`;
+  if (r.by_age) html += `<div class="panel" style="padding:8px 10px"><h2 style="margin:4px 4px 6px">Right after a rally: entries by how long the market had read Risk-on</h2><div class="result-scroll"><table class="compact"><thead><tr><th>Raw Risk-on for</th>${head}</tr></thead><tbody>${r.by_age.map(x => x.n ? alRow(x.label, x) : `<tr><td>${x.label}</td><td class="r">0</td><td colspan="7"></td></tr>`).join("")}</tbody></table></div>
+    <div class="hint">The plain rules' trades, before any confirmation. If the first days are clearly worse than the later ones, a new rally needs confirming; if not, waiting only costs good trades. Groups under about 30 trades are mostly noise.</div></div>`;
+  if (r.variants) {
+    const sel = r.variants.selected, live = r.live_setting || {};
+    html += `<div class="panel" style="padding:8px 10px"><h2 style="margin:4px 4px 6px">Does confirming a rally help? Versions of the overlay (confirmation, the cap, India VIX)</h2><div class="result-scroll"><table class="compact"><thead><tr><th>Version</th><th class="r">Trades kept</th><th class="r">Avg R, whole period</th><th class="r">Avg R, first half</th><th class="r">Avg R, second half</th></tr></thead><tbody>${
+      r.variants.list.map(v => `<tr><td>${escapeHtml(v.label)}${v.confirm_days === live.confirm_days && (v.dd_cap ?? null) === (live.dd_cap ?? null) && !!v.use_vix === !!live.use_vix ? ' <span class="badge open">in use</span>' : ""}</td><td class="r">${v.overlay.n}</td><td class="r">${v.overlay.avg_r ?? "—"}</td><td class="r">${v.first ? (v.first.avg_r ?? "—") + " (" + v.first.n + ")" : "—"}</td><td class="r">${v.second ? (v.second.avg_r ?? "—") + " (" + v.second.n + ")" : "—"}</td></tr>`).join("")}</tbody></table></div>
+    <div class="hint">${sel ? `Chosen on the first half only: <b>${escapeHtml(sel.label)}</b> (${sel.first_half_avg_r}R). On the second half, which it never saw, it scored ${sel.second_half_avg_r ?? "—"}R against ${sel.instant_second_half_avg_r ?? "—"}R for switching at once: ${sel.confirmed_on_second_half ? "the improvement held up." : "<b>the improvement did not hold up, so there is no evidence that waiting helps on this data.</b>"}` : "Too few trades in the first half to choose between the versions."} Setting <code>ALPHA_CONFIRM_DAYS=0</code> restores switching at once.</div></div>`;
+  }
+  if (r.ranking) {
+    const k = r.ranking, v = AL_VERDICT[k.verdict.label] || ["", ""], fmt = x => x == null ? "—" : x;
+    html += `<h2 style="margin:14px 0 8px">Does confirmation improve the ranking?</h2>
+      <div class="panel" style="padding:10px 12px"><b class="${v[1]}">${v[0]}</b><div style="margin-top:4px;font-size:13px;line-height:1.55">${escapeHtml(k.verdict.text)}</div>
+      <div class="hint">${k.trades} trades on ${k.days} days · each method picks its top ${k.top_n} setups a day · ${k.confirmed_share}% of setups were confirmed${k.flow_proxy_trades ? ` · daily-volume flow stand-in used on ${k.flow_proxy_trades} trades` : " · no daily volume in this history, so the flow part is left out"}</div></div>
+      <div class="panel" style="padding:8px 10px"><div class="result-scroll"><table class="compact"><thead><tr><th>Ranking method</th><th class="r">Picks</th><th class="r">Win rate</th><th class="r">Avg return</th><th class="r">Avg R</th><th class="r">Profit factor</th><th class="r">Worst losing run (R)</th><th class="r">Avg R, 1st half</th><th class="r">Avg R, 2nd half</th><th class="r" title="Days with more setups than picks: the only days ranking can matter">Days with a choice</th><th class="r" title="How often random picks from the same pool matched this average (0.05 or less beats chance)">Chance check</th></tr></thead><tbody>${
+        k.methods.map(m => `<tr><td>${escapeHtml(m.label)}</td><td class="r">${m.summary.n}</td><td class="r">${m.summary.win_rate != null ? m.summary.win_rate + "%" : "—"}</td><td class="r">${pct(m.summary.avg_return_pct)}</td><td class="r"><b>${fmt(m.summary.avg_r)}</b></td><td class="r">${fmt(m.summary.profit_factor)}</td><td class="r">${fmt(m.summary.max_drawdown_r)}</td><td class="r">${fmt(m.first.avg_r)}</td><td class="r">${fmt(m.second.avg_r)}</td><td class="r">${m.choice_days}</td><td class="r">${m.p_value != null ? m.p_value : "—"}</td></tr>`).join("")}</tbody></table></div>
+      <div class="hint">Chance check: the same number of setups drawn at random each day from the same pool; 0.05 or less means the ranking beat luck. If there were few days with a choice, ranking could not matter much in this test: use more stocks (100 is best). Four methods share the same data, so judge them on the second half too.</div></div>
+      <div class="panel" style="padding:8px 10px"><h2 style="margin:4px 4px 6px">Which scores line up with how trades turned out?</h2><div class="result-scroll"><table class="compact"><thead><tr><th>Score</th><th class="r">Trades</th><th class="r" title="Rank correlation between the score and the trade's result in R: 0 is no relationship, +1 is perfect">Information coefficient</th><th class="r" title="A rough figure: trades on the same day move together, so it is generous">Rough p</th></tr></thead><tbody>${
+        k.ic.map(x => `<tr><td>${escapeHtml(x.label)}</td><td class="r">${x.n}</td><td class="r"><span class="${x.ic > 0.05 ? "pos" : x.ic < -0.05 ? "neg" : ""}">${x.ic != null ? (x.ic >= 0 ? "+" : "") + x.ic : "—"}</span></td><td class="r">${fmt(x.p_value)}</td></tr>`).join("")}</tbody></table></div>
+      <div class="hint">Order flow itself cannot be backtested: there is no history of quote snapshots. The only flow here is a rough daily-volume stand-in, and only when your price history has volume. The live Current moves flow reading can only be judged by logging it and checking later.</div></div>`;
+  }
+  html += `<div class="panel" style="padding:10px 12px"><h2 style="margin:0 0 6px">Read this before trusting it</h2><ul class="signal-reasons" style="margin:0">${r.caveats.map(x => `<li>${escapeHtml(x)}</li>`).join("")}</ul></div>`;
+  out.innerHTML = html;
+}
+async function runAlphaLab() {
+  const st = document.getElementById("alStatus"), btn = document.getElementById("alRun"), out = document.getElementById("alResults");
+  const get = id => document.getElementById(id);
+  btn.disabled = true; st.className = "status"; st.textContent = "Starting…"; out.innerHTML = "";
+  try {
+    const res = await fetch("/api/alpha/lab/start", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ size: +get("alSize").value, months: +get("alMonths").value, model: get("alModel").value,
+      max_hold: +get("btHold").value || 20, cost_pct: parseFloat(get("btCost").value) || 0, include_vix: get("alVix").checked }) });
+    const d = await res.json();
+    if (!res.ok) throw new Error(typeof d.detail === "string" ? d.detail : res.statusText);
+    for (;;) {
+      await new Promise(r => setTimeout(r, 2500));
+      const sr = await fetch("/api/alpha/lab/status?job=" + encodeURIComponent(d.job)), s = await sr.json();
+      if (!sr.ok) throw new Error(typeof s.detail === "string" ? s.detail : sr.statusText);
+      if (s.state === "error") throw new Error(s.error);
+      if (s.state === "done") { renderAlphaLab(s.result, out); st.textContent = "Done"; out.scrollIntoView({ behavior: "smooth", block: "start" }); break; }
+      const p = s.progress || {};
+      st.textContent = (p.phase || "Working") + (p.total ? ` (${p.done} of ${p.total})` : "") + "…";
+    }
+  } catch (e) { st.textContent = "Failed: " + e.message; st.className = "status error"; }
+  finally { btn.disabled = false; }
+}
+document.getElementById("alRun").addEventListener("click", () => runAlphaLab());
+
+/* ================= Settings: ICICI Breeze live prices ================= */
+async function brzCall(path, body) {
+  const res = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(typeof d.detail === "string" ? d.detail : res.statusText);
+  return d;
+}
+const brzMsg = (ok, html) => { document.getElementById("brzResult").innerHTML = `<div class="result-msg ${ok ? "ok" : "bad"}">${html}</div>`; };
+function renderBreeze(d) {
+  const state = d.using_breeze ? '<span class="pos">●</span> Connected and in use'
+    : d.state === "needs_login" ? '<span class="warn">●</span> Session token rejected or expired: get a new one'
+    : d.connected ? '<span class="warn">●</span> Connected, not in use' + (d.paused_seconds ? ` (paused for ${d.paused_seconds}s after errors, NSE's feed is covering)` : d.prefer ? "" : " (switched off)")
+    : '<span class="neg">●</span> Not connected: prices come from NSE\'s feed';
+  document.getElementById("brzStatus").innerHTML = state + (d.key_hint ? ` · key <code>${escapeHtml(d.key_hint)}</code>` : "") + (d.has_secret ? " · secret saved" : "") + (d.connected_at ? ` · connected ${escapeHtml(d.connected_at)}` : "");
+  document.getElementById("brzUsage").innerHTML = (d.connected ? `Calls: ${d.calls_last_minute} of ${d.limits.per_minute} in the last minute, ${d.calls_today} of ${d.limits.per_day} today. Last good quote: ${escapeHtml(d.last_ok || "none yet")}.` : "")
+    + (d.error ? `<div class="neg">${escapeHtml(d.error)}</div>` : "") + (d.warning ? `<div class="warn">${escapeHtml(d.warning)}</div>` : "")
+    + (!d.sdk_installed ? '<div class="warn">The breeze-connect package is not installed on the server. Run <code>pip install breeze-connect</code> and restart.</div>' : "");
+  document.getElementById("brzPrefer").checked = d.prefer;
+  const typed = document.getElementById("brzKey").value.trim();
+  document.getElementById("brzLogin").href = d.login_url || ("https://api.icicidirect.com/apiuser/login" + (typed ? "?api_key=" + encodeURIComponent(typed) : ""));
+}
+async function loadBreeze() {
+  try { renderBreeze(await brzCall("/api/breeze/status")); }
+  catch (e) { document.getElementById("brzStatus").textContent = "Couldn't load: " + e.message; }
+}
+document.getElementById("brzKey").addEventListener("input", e => { const k = e.target.value.trim(); if (k) document.getElementById("brzLogin").href = "https://api.icicidirect.com/apiuser/login?api_key=" + encodeURIComponent(k); });
+document.getElementById("brzConnect").addEventListener("click", async () => {
+  const body = { api_key: document.getElementById("brzKey").value, api_secret: document.getElementById("brzSecret").value, session_token: document.getElementById("brzToken").value,
+    remember: document.getElementById("brzRemember").checked, prefer: document.getElementById("brzPrefer").checked };
+  ["brzSecret", "brzToken"].forEach(id => { document.getElementById(id).value = ""; });          // never leave the secret or the token sitting in the page
+  const btn = document.getElementById("brzConnect");
+  btn.disabled = true; brzMsg(true, "Connecting and testing a quote…");
+  try { const d = await brzCall("/api/breeze/connect", body); document.getElementById("brzKey").value = ""; renderBreeze(d); brzMsg(true, d.warning ? escapeHtml(d.warning) : "Connected. Live prices now come from ICICI Breeze first."); }
+  catch (e) { brzMsg(false, escapeHtml(e.message)); loadBreeze(); }
+  finally { btn.disabled = false; }
+});
+document.getElementById("brzTest").addEventListener("click", async () => {
+  brzMsg(true, "Asking ICICI…");
+  try { const q = await brzCall("/api/breeze/test", { symbol: document.getElementById("brzSym").value });
+    brzMsg(true, `${escapeHtml(q.symbol)} (Breeze code <b>${escapeHtml(q.breeze_code || "?")}</b>): ₹${q.price}${q.change_pct != null ? " (" + (q.change_pct >= 0 ? "+" : "") + q.change_pct + "%)" : ""}, ${q.time_guess ? "fetched" : "last traded"} ${escapeHtml(q.time)}.`); loadBreeze(); }
+  catch (e) { brzMsg(false, escapeHtml(e.message)); loadBreeze(); }
+});
+document.getElementById("brzDisconnect").addEventListener("click", async () => { try { renderBreeze(await brzCall("/api/breeze/disconnect", {})); brzMsg(true, "Disconnected. Prices come from NSE's feed. Tomorrow only the new session token is needed."); } catch (e) { brzMsg(false, escapeHtml(e.message)); } });
+document.getElementById("brzForget").addEventListener("click", async () => {
+  if (!confirm("Remove the saved Breeze key and secret from this server?")) return;
+  try { renderBreeze(await brzCall("/api/breeze/forget", {})); brzMsg(true, "Saved key and secret removed."); } catch (e) { brzMsg(false, escapeHtml(e.message)); }
+});
+document.getElementById("brzPrefer").addEventListener("change", async e => { try { renderBreeze(await brzCall("/api/breeze/prefer", { on: e.target.checked })); } catch (x) { brzMsg(false, escapeHtml(x.message)); } });
+settingsTab.addEventListener("click", () => loadBreeze());
+
 /* ================= Live prices ================= */
 const liveTab = document.querySelector('.tab[data-view="live"]');
 const liveInput = document.getElementById("liveSymbols");
-let liveTimer = null, liveBusy = false, liveLast = null;
+let liveTimer = null, liveBusy = false, liveLast = null, liveSrc = null;
 try { liveInput.value = localStorage.getItem("liveSymbols") || ""; } catch (e) {}
 fetch("/api/prefs").then(r => r.ok ? r.json() : null).then(p => { if (p && typeof p.live_symbols === "string") { window._savedLive = p.live_symbols; liveInput.value = p.live_symbols; try { localStorage.setItem("liveSymbols", p.live_symbols); } catch (e) {} } }).catch(() => {});
 
@@ -1694,6 +1933,7 @@ document.getElementById("liveFromEval").addEventListener("click", async () => {
 });
 
 const moversOn = () => document.getElementById("moversOn").checked;
+const movesOn = () => document.getElementById("movesShow").checked;
 async function liveRefresh() {
   if (liveBusy) return;
   const syms = liveSyms(), st = document.getElementById("liveStatus"), btn = document.getElementById("liveNow");
@@ -1707,7 +1947,7 @@ async function liveRefresh() {
     const res = await fetch("/api/live?symbols=" + encodeURIComponent(syms.join(",")));
     const d = await res.json();
     if (!res.ok) throw new Error(typeof d.detail === "string" ? d.detail : res.statusText);
-    renderLive(d); stamp = d.fetched_at;
+    renderLive(d); stamp = d.fetched_at; liveSrc = d.price_sources;
   })().catch(e => errors.push("Live prices: " + e.message)));
   if (moversOn()) jobs.push((async () => {
     const res = await fetch(`/api/movers?limit=${document.getElementById("moversLimit").value}&index=${encodeURIComponent(document.getElementById("moversIndex").value)}`);
@@ -1716,10 +1956,89 @@ async function liveRefresh() {
     renderMovers(d); stamp = stamp || d.fetched_at;
   })().catch(e => { errors.push("Top movers: " + e.message); document.getElementById("liveMovers").innerHTML = ""; }));
   if (!moversOn()) document.getElementById("liveMovers").innerHTML = "";
+  if (movesOn() && syms.length) jobs.push((async () => {
+    const res = await fetch("/api/livemove?symbols=" + encodeURIComponent(syms.join(",")));
+    const d = await res.json();
+    if (!res.ok) throw new Error(typeof d.detail === "string" ? d.detail : res.statusText);
+    renderMoves(d);
+  })().catch(e => { errors.push("Current moves: " + e.message); document.getElementById("liveMoves").innerHTML = ""; }));
+  if (!movesOn() || !syms.length) document.getElementById("liveMoves").innerHTML = "";
   await Promise.all(jobs);
   liveLast = Date.now(); liveBusy = false; btn.disabled = false;
   if (errors.length) { st.textContent = errors.join(" | "); st.className = "status error"; }
-  else st.textContent = "Updated " + stamp + " IST";
+  else st.textContent = "Updated " + stamp + " IST" + (liveSrc && (liveSrc.breeze || liveSrc.nse) ? ` · prices from ${liveSrc.breeze ? "ICICI Breeze for " + liveSrc.breeze : ""}${liveSrc.breeze && liveSrc.nse ? " and " : ""}${liveSrc.nse ? "NSE for " + liveSrc.nse : ""}` : "");
+}
+
+/** The buy-vs-sell order-flow indicator. f = { live, standin, book }:
+ *  live    the estimate built from repeated quotes (green = estimated buying volume, red = selling volume)
+ *  standin a rough daily-volume reading, drawn with a dashed outline and labelled "daily", used until the live estimate has built up
+ *  book    the waiting orders at the best bid and offer: the thin bar underneath (green = bid size, red = offer size) */
+function flowBar(f) {
+  f = f || {};
+  const live = f.live, sd = f.standin, book = f.book, num = x => Number(x).toLocaleString("en-IN");
+  const src = live && live.available ? live : sd && sd.buy_volume != null ? sd : null, kind = src === live ? "live" : "daily";
+  let main, label;
+  if (src) {
+    const tot = (src.buy_volume + src.sell_volume) || 1, b = Math.round(100 * src.buy_volume / tot), s = 100 - b;
+    const tip = kind === "live" ? `Estimated from ${src.samples} snapshots over about ${Math.max(1, Math.round(src.span_s / 60))} minutes: about ${num(src.buy_volume)} shares bought and ${num(src.sell_volume)} sold. An estimate, not the exchange tape.`
+      : `Rough daily-volume stand-in over the last ${src.samples} days: about ${num(src.buy_volume)} shares bought and ${num(src.sell_volume)} sold. Live order flow is still building.`;
+    label = `${b}% buy, ${s}% sell${kind === "daily" ? " (daily stand-in)" : ""}`;
+    main = `<div class="track" title="${escapeHtml(tip)}"><span class="buy" style="width:${b}%"></span><span class="sell" style="width:${s}%"></span></div><div class="lbl"><span class="b">${b}% buy</span>${kind === "daily" ? '<span class="m">daily</span>' : ""}<span class="s">${s}% sell</span></div>`;
+  } else {
+    const why = live && live.reason ? live.reason : "No order-flow data yet.";
+    label = "order flow not available yet";
+    main = `<div class="track" title="${escapeHtml(why)}"></div><div class="lbl"><span class="m">${live && live.samples != null ? "building " + live.samples + "/" + (live.needed_samples || 6) : "no data"}</span></div>`;
+  }
+  let bk = "";
+  if (book && book.bid_qty && book.ask_qty) {
+    const t = book.bid_qty + book.ask_qty, bp = Math.round(100 * book.bid_qty / t);
+    bk = `<div class="book" title="Waiting orders at the best prices: ${num(book.bid_qty)} shares bid, ${num(book.ask_qty)} offered. Top of the book only; it changes constantly."><span class="buy" style="width:${bp}%"></span><span class="sell" style="width:${100 - bp}%"></span></div><div class="blbl"><span>bid ${num(book.bid_qty)}</span><span>offer ${num(book.ask_qty)}</span></div>`;
+    label += `; waiting orders: ${num(book.bid_qty)} bid, ${num(book.ask_qty)} offered`;
+  }
+  return `<div class="fbar ${src ? kind : "wait"}" role="img" aria-label="${escapeHtml(label)}">${main}${bk}</div>`;
+}
+let pickFlowTimer = null;
+function stopPickFlow() { clearInterval(pickFlowTimer); pickFlowTimer = null; }
+/** Keep the recommended stocks' bars current: every 45 seconds while this tab is showing, fetch each stock's order flow (which also adds a snapshot to the tape). */
+function startPickFlow(symbols, box) {
+  stopPickFlow();
+  if (!symbols.length) return;
+  const tick = async () => {
+    if (document.hidden || !box.isConnected || !document.getElementById("view-analysis").classList.contains("active")) return;
+    try {
+      const res = await fetch("/api/orderflow?symbols=" + encodeURIComponent(symbols.join(","))), d = await res.json();
+      if (!res.ok) return;
+      d.flows.forEach(f => { if (!f.error) box.querySelectorAll('.flowcell[data-sym="' + f.symbol + '"]').forEach(c => { c.innerHTML = flowBar({ live: f.live, standin: f.standin, book: f.book }); }); });
+      const st = box.querySelector(".flowstamp");
+      if (st) st.textContent = "Updated " + d.fetched_at + (d.market && d.market.state !== "open" ? " (the market is closed, so no live flow)" : "");
+    } catch (e) { /* the next tick tries again */ }
+  };
+  tick();
+  pickFlowTimer = setInterval(tick, 45000);
+}
+const MV_CLS = s => s == null ? "" : s > 0.15 ? "pos" : s < -0.15 ? "neg" : "";
+const mvNum = s => s == null ? '<span class="hint" style="margin:0">n/a</span>' : `<span class="${MV_CLS(s)}">${s > 0 ? "+" : ""}${s.toFixed(2)}</span>`;
+function mvFlow(m) {
+  return flowBar({ live: m.flow, standin: null, book: m.book });
+}
+function renderMoves(d) {
+  const c = d.context || {}, box = document.getElementById("liveMoves");
+  const ctx = [c.regime && c.regime !== "unknown" ? `Market regime: <b>${escapeHtml(c.regime_label || c.regime)}</b>${c.regime_score != null ? " (" + c.regime_score + "/100)" : ""}` : "Market regime: unknown",
+    c.nifty_chg != null ? `Nifty ${c.nifty_chg >= 0 ? "+" : "−"}${Math.abs(c.nifty_chg).toFixed(2)}% (${escapeHtml(c.nifty_source || "")})` : "Nifty move not available",
+    c.vix_level != null ? `India VIX ${c.vix_level} (${Math.round(c.vix_percentile)}th percentile)` : null].filter(Boolean).join(" · ");
+  const badge = m => `<span class="badge ${m.direction === "up" ? "target" : m.direction === "down" ? "stopped" : m.direction === "mixed" ? "expired" : ""}">${escapeHtml(m.label)}</span>`;
+  const rows = d.moves.map(m => m.error
+    ? `<tr><td><b>${escapeHtml(m.symbol)}</b></td><td colspan="8" style="color:var(--danger);text-align:left">${escapeHtml(m.error)}</td></tr>`
+    : `<tr><td><b>${escapeHtml(m.symbol)}</b><br><span class="hint" style="margin:0">₹${m.ltp}${m.pct_change != null ? " " + (m.pct_change >= 0 ? "+" : "−") + Math.abs(m.pct_change) + "%" : ""}</span></td>
+      <td style="text-align:left">${badge(m)}${m.confidence ? `<br><span class="hint" style="margin:0">${m.confidence} confidence · ${m.agree} of ${m.available} parts agree</span>` : ""}</td>
+      <td class="r"><b>${m.score >= 0 ? "+" : ""}${m.score.toFixed(2)}</b></td><td class="r">${mvNum(m.components.price.score)}</td><td class="r">${mvNum(m.components.technicals.score)}</td>
+      <td class="r">${mvFlow(m)}</td><td class="r">${mvNum(m.components.market.score)}</td>
+      <td style="white-space:normal;min-width:260px;text-align:left;font-size:12px">${(m.conflicts || []).length ? (m.conflicts || []).map(escapeHtml).join("<br>") : '<span class="hint" style="margin:0">none: the parts agree or are small</span>'}</td>
+      <td title="${escapeHtml(m.updated || "")}">${m.provider === "breeze" ? "ICICI" : "NSE"}${m.age_seconds != null ? " · " + fmtAge(m.age_seconds) : ""}</td></tr>`).join("");
+  box.innerHTML = `<h2 style="margin:14px 0 6px">Current moves</h2><div class="hint" style="margin:0 0 8px">${ctx}${d.market && d.market.state !== "open" ? ` · <b>the market is closed (${escapeHtml(d.market.why)}), so this is the last session's move</b>` : ""}${c.regime_note ? "<br>" + escapeHtml(c.regime_note) : ""}</div>
+    <div class="panel" style="padding:8px 10px"><div class="result-scroll"><table class="compact"><thead><tr><th>Stock</th><th>Current move</th><th class="r">Score</th><th class="r" title="Today's change against its normal range, position in today's range, breaks of yesterday's high or low">Price action</th><th class="r" title="Daily indicators with today's live price as the newest bar">Technicals</th><th class="r" title="Estimated from volume and price snapshots plus the best bid and offer">Order flow</th><th class="r" title="Regime, the Nifty's move and relative strength">Market</th><th>Where the parts disagree</th><th>Price from</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="hint">Each part runs from −1 (down) to +1 (up); the score weights them 30% price action, 25% technicals, 25% order flow and 20% market (order flow is left out, and the rest re-weighted, until it is available). <b>Order flow here is an estimate</b> from the snapshots taken each time this page refreshes (about once a minute), not the exchange's trade tape, and the best bid/offer is only the top of the book. This describes what is happening now; it is not a forecast or a recommendation. Information only, not investment advice.</div></div>
+    ${d.moves.filter(m => !m.error).map(m => `<details class="stockdet"><summary><b>${escapeHtml(m.symbol)}</b> · ${escapeHtml(m.label)}${m.rule_signal ? ` · the rule set says ${m.rule_signal === "LONG" ? "LONG setup" : "no trade"}` : ""}</summary><ul class="signal-reasons">${Object.values(m.components).map(k => `<li><b>${escapeHtml(k.name)}</b> ${k.score == null ? "(not available)" : "(" + (k.score >= 0 ? "+" : "") + k.score.toFixed(2) + ", weight " + Math.round(k.weight * 100) + "%)"}<ul>${k.notes.map(n => `<li>${escapeHtml(n)}</li>`).join("")}</ul></li>`).join("")}</ul>${m.flow && m.flow.available ? `<div class="hint">Flow basis: ${escapeHtml(m.flow.basis)}.</div>` : ""}${m.tech_error ? `<div class="hint warn">Technicals unavailable: ${escapeHtml(m.tech_error)}</div>` : ""}</details>`).join("")}`;
 }
 
 function renderMovers(d) {

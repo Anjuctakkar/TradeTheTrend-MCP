@@ -59,6 +59,10 @@ async def unit():
     for _ in range(2): await c2.get_or_fetch("get_ltp_by_date", "u", {"symbol": "Z", "date": "d"}, lambda: _ret({"is_error": False, "content": None}, n))
     assert n["r"] == 4
     for _ in range(2):
+        await c2.get_or_fetch("cm_get_stock_quote", "u", {"symbol": "TCS"},
+                              fetcher(content={"error": "No allstocks data available."}, name="cm_error"))
+    assert n["cm_error"] == 2
+    for _ in range(2):
         try: await c2.get_or_fetch("get_ltp_by_date", "u", {"symbol": "Q", "date": "d"}, fetcher(boom=True, name="b")); assert False
         except RuntimeError: pass
     assert n["b"] == 2

@@ -75,6 +75,18 @@ def _history_ttl(args: dict, now: dt.datetime) -> float:
     return _eod_ttl(args, now)
 
 
+def _mood_ttl(args: dict, now: dt.datetime) -> float:
+    """get_market_mood: a past date never changes; today's answer follows the end-of-day publication windows."""
+    d = str(args.get("date", "today"))
+    if d != "today":
+        try:
+            if dt.date.fromisoformat(d[:10]) < now.astimezone(IST).date() - dt.timedelta(days=2):
+                return 24 * HOUR
+        except ValueError:
+            pass
+    return _eod_ttl(args, now)
+
+
 class Policy:
     def __init__(self, ttl: Callable[[dict, dt.datetime], float], stale_for: float):
         self.ttl, self.stale_for = ttl, stale_for      # stale_for: how long past expiry an answer may be served if NSE fails
@@ -91,6 +103,7 @@ POLICIES: dict[str, Policy] = {
     "moving_average": Policy(_eod_ttl, 24 * HOUR),
     "get_top_by_volume": Policy(_eod_ttl, 24 * HOUR),
     "get_bulk_quote": Policy(_eod_ttl, 24 * HOUR),
+    "get_market_mood": Policy(_mood_ttl, 24 * HOUR),                 # India VIX, benchmark closes, market breadth
     "get_corporate_actions": Policy(lambda a, n: 6 * HOUR, 3 * 24 * HOUR),
     "search_symbols": Policy(lambda a, n: 24 * HOUR, 7 * 24 * HOUR),
     # CM server (live): short life, never stale

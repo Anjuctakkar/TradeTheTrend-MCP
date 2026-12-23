@@ -14,7 +14,7 @@ RECORDS = [{"date": d, "open": c, "high": c, "low": c, "close": c} for d, c in z
 ENTRY, STOP, TARGET = 115.52, 112.92, 120.72
 assert CLOSES[-1] == ENTRY
 
-state = {"market": "open", "ltp": 116.5, "age": 30, "fail": False, "error": False, "no_price": False, "quote_date_offset": 0, "calls": []}
+state = {"market": "open", "ltp": 116.5, "age": 30, "fail": False, "error": False, "no_price": False, "source_error": False, "quote_date_offset": 0, "calls": []}
 def stamp(age, day_offset=0):
     return (dt.datetime.now(IST) - dt.timedelta(seconds=age, days=day_offset)).strftime("%Y-%m-%d %H:%M:%S")
 async def fake_raw(url, tool, args):
@@ -22,6 +22,7 @@ async def fake_raw(url, tool, args):
     if tool == "cm_get_stock_quote":
         if state["fail"]: raise RuntimeError("NSE did not reply")
         if state["error"]: return {"is_error": True, "content": "bad symbol"}
+        if state["source_error"]: return OK({"error": "No allstocks data available.", "hint": "Call cm_get_allstocks_status."})
         stock = {"symbol": args["symbol"], "preClosePrice": ENTRY, "perChange": 0.85, "latestTimestamp": stamp(state["age"], state["quote_date_offset"]),
                  "fiftyTwoWeekHigh": 150, "fiftyTwoWeekLow": 90}
         if not state["no_price"]: stock["lastTradedPrice"] = state["ltp"]
@@ -33,7 +34,7 @@ async def fake_raw(url, tool, args):
     return OK({})
 server._call_tool_raw = fake_raw
 server._market_status = lambda: {"state": state["market"], "why": "", "now_ist": "", "note": ""}
-def reset(**kw): state.update(market="open", ltp=116.5, age=30, fail=False, error=False, no_price=False, quote_date_offset=0, calls=[]); state.update(kw)
+def reset(**kw): state.update(market="open", ltp=116.5, age=30, fail=False, error=False, no_price=False, source_error=False, quote_date_offset=0, calls=[]); state.update(kw)
 
 async def unit():
     sig = technical.generate_trade_signal(CLOSES, technical.sma(CLOSES, 20), technical.sma(CLOSES, 50), technical.rsi(CLOSES, 14), *technical.macd(CLOSES))
@@ -48,6 +49,8 @@ async def unit():
     assert (i["cmp"], i["source"]) == (ENTRY, "eod") and "older" in i["note"], i
     for kw in ({"fail": True}, {"error": True}, {"no_price": True}):                                                # feed problems never raise
         reset(**kw); i = await server.get_cmp("TCS", ENTRY, DAYS[-1]); assert (i["cmp"], i["source"]) == (ENTRY, "eod") and i["note"], (kw, i)
+    reset(source_error=True); i = await server.get_cmp("TCS", ENTRY, DAYS[-1])
+    assert (i["cmp"], i["source"]) == (ENTRY, "eod") and "No allstocks data available." in i["note"] and "cm_get_allstocks_status" in i["note"], i
     reset(fail=True); i = await server.get_cmp("TCS"); assert (i["cmp"], i["source"]) == (None, "none")
 
     # ---- one-stock analysis: everything at the CMP, signal still from the close

@@ -39,11 +39,20 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import allocation
+import alpha
+import alpha_lab
 import auth
 import backtest
+import breeze_feed
+import confirm
 import db
+import flow
 import funding
 import holding
+import livebar
+import livemove
+import marketmood
+import netbind
 import learning
 import nse_cache
 import recommend
@@ -66,7 +75,7 @@ def health():
     except Exception as exc:  # noqa: BLE001
         print(f"[health] database check failed: {type(exc).__name__}: {exc}", flush=True)
         raise HTTPException(503, "database unavailable")
-    return {"ok": True, "build": "sr-2026-10-16.20"}
+    return {"ok": True, "build": "sr-2026-10-16.31"}
 
 SERVERS: dict[str, str] = {
     "bhavcopy": os.getenv("NSE_BHAV_URL", "https://mcp.nseindia.in/bhavcopy/cm/mcp"),
@@ -103,12 +112,13 @@ class StockAllocation(BaseModel):
 
 class AnalyzeRequest(BaseModel):
     stocks: list[StockAllocation]
-    mode: str = "equal"           # "equal" uses each stock's `allocation`; "suggested" lets the app decide
+    mode: str = "equal"           # "equal" uses each stock's `allocation`; "suggested" splits by calm; "alpha" uses the overlay (allowed setups, equal risk, regime-scaled)
     total_capital: float = 0
     max_weight_pct: float = 35.0
     use_mtf: bool = False                 # fund part of each position with MTF (rules in funding_rules.json)
     mtf_limit: Optional[float] = None     # broker MTF limit in Rs; None = no limit
     signal_model: str = "trend"           # which setup drives capital split and funding outcomes: "trend" or "sr"
+    live_bar: bool = True                 # signals use today's live price as the newest bar (the latest), not only the last published close
 
 
 class RecommendRequest(BaseModel):
@@ -117,6 +127,9 @@ class RecommendRequest(BaseModel):
     model: str = "trend"          # which rule set may produce picks: "trend", "sr" or "either"
     scan_size: int = 250          # how many of the most-traded stocks to scan: 30 (fast) or 250 (wide)
     use_learning: bool = True     # rank by what the app has learned, when that has been proven on unseen setups
+    live_bar: bool = True         # scan with today's live price as the newest bar (the latest), not only the last published close
+    alpha: bool = True            # market-regime and volatility overlay: filter, rank and size the picks (see alpha.py)
+    confirm_rank: bool = False    # also rank by confirmation (price action + technicals + market agree); off until the overlay test shows it helps
 
 
 def _to_float(value: Any) -> Optional[float]:
@@ -344,6 +357,40 @@ async def _call_tool(url: str, tool_name: str, arguments: dict[str, Any], use_ca
     return await nse_cache.CACHE.get_or_fetch(tool_name, url, arguments, lambda: _call_tool_raw(url, tool_name, arguments))
 
 
+async def _market_mood(date: str = "today") -> Optional[dict[str, Any]]:
+    """NSE's get_market_mood for a date (India VIX, benchmark closes, market breadth), parsed; None if it isn't available. Never raises."""
+    try:
+        raw = await _call_tool(SERVERS["bhavcopy"], "get_market_mood", {"date": date})
+        return None if raw.get("is_error") else marketmood.parse(raw.get("content"))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+async def _vix_history(days: int = 40, dates: Optional[list[str]] = None, progress: Optional[Any] = None) -> dict[str, dict[str, Any]]:
+    """India VIX points {date: {level, percentile, chg_1w, ...}} for the recent days (or exactly `dates`), one cached mood call per day.
+    Past days never change, so after the first run these come from the cache. Days that fail are simply missing."""
+    if dates is None:
+        today = dt.datetime.now(IST).date()
+        dates = [d.isoformat() for d in (today - dt.timedelta(n) for n in range(days, -1, -1)) if d.weekday() < 5]
+    sem = asyncio.Semaphore(3)
+    done = 0
+
+    async def one(d: str) -> Optional[dict[str, Any]]:
+        nonlocal done
+        async with sem:
+            pt = marketmood.vix_point(await _market_mood(d))
+        done += 1
+        if progress:
+            progress(done, len(dates))
+        return pt
+
+    out: dict[str, dict[str, Any]] = {}
+    for pt in await asyncio.gather(*(one(d) for d in dates)):
+        if pt and pt.get("date"):
+            out[pt["date"]] = pt                      # keyed by the trading day NSE answered for (a holiday maps to the day before)
+    return out
+
+
 # Big scans (Suggest stocks) hit NSE hard. Only NSE_HEAVY_JOBS run at once across all users; the rest queue in order.
 NSE_HEAVY_JOBS = int(os.getenv("NSE_HEAVY_JOBS", "2"))
 _heavy: Optional[asyncio.Semaphore] = None
@@ -363,6 +410,11 @@ async def heavy_slot():
 async def _close_client() -> None:
     if _client is not None:
         await _client.aclose()
+
+
+@app.on_event("startup")
+async def _breeze_autoconnect() -> None:
+    asyncio.create_task(breeze_feed.autoconnect())      # reconnects from BREEZE_API_KEY / SECRET / SESSION_TOKEN if all three are set
 
 
 @app.get("/api/servers")
@@ -478,6 +530,8 @@ def _normalise_quote(symbol: str, c: Any) -> dict[str, Any]:
         "low": _num(_pick(rec, ["low", "daylow", "lowprice"])), "prev_close": prev,
         "change": None if chg is None else round(chg, 2), "pct_change": None if pct is None else round(pct, 2),
         "volume": _num(_pick(rec, ["volume", "totaltradedvolume", "tradedvolume", "totaltradedquantity", "tradequantity", "tradedquantity", "tradeqty", "qty", "quantity", "totalqty", "totalvolume", "tradedqty"])),
+        "bid": _num(_pick(rec, ["bestbidprice", "bidprice", "buyprice1", "bidprice1", "bestbid"])), "ask": _num(_pick(rec, ["bestofferprice", "bestaskprice", "askprice", "sellprice1", "askprice1", "bestask", "bestoffer"])),
+        "bid_qty": _num(_pick(rec, ["bestbidquantity", "bidqty", "bidquantity", "buyquantity1", "bidqty1"])), "ask_qty": _num(_pick(rec, ["bestofferquantity", "bestaskquantity", "askqty", "askquantity", "sellquantity1", "askqty1"])),
         "high_52w": hi52, "low_52w": lo52, "series": _pick(rec, ["series"]),
         "time_iso": ts.isoformat() if ts else None,
         "updated": ts.strftime("%d %b %Y %H:%M:%S") if ts else (str(_pick(rec, ["latesttimestamp", "timestamp"])) if _pick(rec, ["latesttimestamp", "timestamp"]) else None),
@@ -490,8 +544,9 @@ CMP_FRESH_SECONDS = 600       # a quote older than this during market hours is s
 MAX_LIVE_PRICES = 40          # most distinct stocks priced live in one evaluation
 
 
-async def get_cmp(symbol: str, eod_close: Optional[float] = None, eod_date: Optional[str] = None) -> dict[str, Any]:
-    """Current market price (CMP) for one stock, from the CM live feed (shared 30-second cache).
+async def get_cmp(symbol: str, eod_close: Optional[float] = None, eod_date: Optional[str] = None, priority: str = "high") -> dict[str, Any]:
+    """Current market price (CMP) for one stock: from ICICI Breeze when it is connected and has budget (priority "low" is for bulk work such as sector charts),
+    otherwise from NSE's CM live feed (shared 30-second cache). The result says which in "provider".
 
     source: "live"        market open and the quote is under 10 minutes old
             "last_trade"  market closed (or the quote is older): the last traded price and its time
@@ -499,15 +554,23 @@ async def get_cmp(symbol: str, eod_close: Optional[float] = None, eod_date: Opti
             "none"        no price at all
     Never raises: a live-feed problem must not break an analysis, so it falls back to the end-of-day close."""
     out: dict[str, Any] = {"symbol": symbol, "cmp": eod_close, "source": "eod" if eod_close is not None else "none",
-                           "as_of": eod_date, "as_of_iso": None, "age_seconds": None, "change_pct": None, "prev_close": None, "note": None}
-    try:
-        raw = await _call_tool(SERVERS["cm"], "cm_get_stock_quote", {"symbol": symbol})
-        if raw.get("is_error"):
-            raise RuntimeError(str(raw.get("note") or raw.get("content"))[:150])
-        q = _normalise_quote(symbol, raw.get("content"))
-    except Exception as exc:  # noqa: BLE001
-        out["note"] = f"Live price unavailable ({_describe_error(exc)[:120]}); using the last end-of-day close."
-        return out
+                           "as_of": eod_date, "as_of_iso": None, "age_seconds": None, "change_pct": None, "prev_close": None, "note": None, "provider": None}
+    q, provider = None, "nse"
+    if breeze_feed.active():                 # ICICI Breeze first when connected; any problem (or no budget) quietly falls back to NSE
+        try:
+            q, provider = await breeze_feed.quote(symbol, priority), "breeze"
+        except Exception:  # noqa: BLE001 - BreezeSkip or anything unexpected
+            q = None
+    if q is None:
+        try:
+            raw = await _call_tool(SERVERS["cm"], "cm_get_stock_quote", {"symbol": symbol})
+            if raw.get("is_error"):
+                raise RuntimeError(str(raw.get("note") or raw.get("content"))[:150])
+            q = _normalise_quote(symbol, raw.get("content"))
+        except Exception as exc:  # noqa: BLE001
+            out["note"] = f"Live price unavailable ({_describe_error(exc)[:120]}); using the last end-of-day close."
+            return out
+    out["provider"] = provider
     if q["ltp"] is None:
         out["note"] = "The live feed returned no price; using the last end-of-day close."
         return out
@@ -521,8 +584,34 @@ async def get_cmp(symbol: str, eod_close: Optional[float] = None, eod_date: Opti
         pass
     live = _market_status()["state"] == "open" and q["age_seconds"] is not None and q["age_seconds"] <= CMP_FRESH_SECONDS
     out.update(cmp=q["ltp"], source="live" if live else "last_trade", as_of=q["updated"], as_of_iso=q.get("time_iso"),
-               age_seconds=q["age_seconds"], change_pct=q["pct_change"], prev_close=q["prev_close"])
+               age_seconds=q["age_seconds"], change_pct=q["pct_change"], prev_close=q["prev_close"], provider=provider)
     return out
+
+
+async def _live_quote(symbol: str, priority: str = "low") -> Optional[dict[str, Any]]:
+    """The newest quote for one stock, normalised (ICICI Breeze first, else NSE's CM feed). None when neither answers; never raises."""
+    if breeze_feed.active():
+        try:
+            return await breeze_feed.quote(symbol, priority)
+        except Exception:  # noqa: BLE001
+            pass
+    try:
+        raw = await _call_tool(SERVERS["cm"], "cm_get_stock_quote", {"symbol": symbol})
+        if raw.get("is_error"):
+            return None
+        q = _normalise_quote(symbol, raw.get("content"))
+        q["provider"] = "nse"
+        return q
+    except Exception:  # noqa: BLE001
+        return None
+
+
+async def _scan_quote(symbol: str) -> Optional[dict[str, Any]]:
+    """The scan's live quote for one stock. While the market is open each one also becomes a snapshot on the order-flow tape (the quote is fetched anyway)."""
+    q = await _live_quote(symbol, "low")
+    if q and _market_status()["state"] == "open":
+        flow.TAPE.add(symbol, q)
+    return q
 
 
 def _apply_cmp_to_week52(w52: dict[str, Any], cmp_price: Optional[float], info: dict[str, Any]) -> None:
@@ -654,11 +743,26 @@ async def live(symbols: str):
             raise HTTPException(400, f"'{x}' doesn't look like an NSE symbol.")
 
     async def one(sym: str) -> dict[str, Any]:
+        if breeze_feed.active():                      # ICICI Breeze first; NSE's feed fills the 52-week range (Breeze has none) and is the fallback
+            try:
+                q = await breeze_feed.quote(sym, "high")
+                try:
+                    raw = await _call_tool(SERVERS["cm"], "cm_get_stock_quote", {"symbol": sym})
+                    if not raw.get("is_error"):
+                        nse = _normalise_quote(sym, raw.get("content"))
+                        q["high_52w"], q["low_52w"] = nse.get("high_52w"), nse.get("low_52w")
+                except Exception:  # noqa: BLE001 - only context
+                    pass
+                return q
+            except Exception:  # noqa: BLE001
+                pass
         try:
             raw = await _call_tool(SERVERS["cm"], "cm_get_stock_quote", {"symbol": sym})
             if raw.get("is_error"):
                 raise RuntimeError(str(raw.get("note") or raw.get("content"))[:200])
-            return _normalise_quote(sym, raw.get("content"))
+            q = _normalise_quote(sym, raw.get("content"))
+            q["provider"] = "nse"
+            return q
         except Exception as exc:  # noqa: BLE001
             return {"symbol": sym, "error": _describe_error(exc)}
 
@@ -673,11 +777,182 @@ async def live(symbols: str):
     quotes, closes, source = await asyncio.gather(asyncio.gather(*(one(x) for x in syms)), eod(), _source_status())
     out = []
     for q in quotes:
+        if not q.get("error") and _market_status()["state"] == "open":
+            flow.TAPE.add(q["symbol"], q)                              # a snapshot for the order-flow estimate (see flow.py)
         e = closes.get(q["symbol"])
         q["eod_close"] = _to_float(e.get("close")) if e else None
         q["eod_date"] = e.get("date") if e else None
         out.append(q)
-    return {"market": _market_status(), "quotes": out, "source": source, "fetched_at": dt.datetime.now(IST).strftime("%H:%M:%S")}
+    sources = {"breeze": sum(1 for q in out if q.get("provider") == "breeze"), "nse": sum(1 for q in out if q.get("provider") == "nse")}
+    return {"market": _market_status(), "quotes": out, "source": source, "price_sources": sources, "fetched_at": dt.datetime.now(IST).strftime("%H:%M:%S")}
+
+
+async def _market_for_analysis(max_wait: float = 40.0) -> Optional[dict[str, Any]]:
+    """The market regime for an analysis: the newest scan's, or (if none has run since the server started) a quick 30-stock scan, waiting at most
+    max_wait seconds (the scan carries on in the background and is cached). None if there is no regime: the analysis then says it is unknown."""
+    m = _latest_market()
+    if m is not None:
+        return m
+    task = asyncio.ensure_future(_scan_universe("trend", 30, False))
+    task.add_done_callback(lambda t: t.cancelled() or t.exception())            # mark any error as retrieved
+    try:
+        scan = await asyncio.wait_for(asyncio.shield(task), max_wait)
+        return {**scan["market"], "scanned_at": scan.get("scanned_at")}
+    except Exception:  # noqa: BLE001 - timeout or a failed scan
+        return None
+
+
+def _analysis_extras(symbol: str, lq: Optional[dict[str, Any]], adj_records: list[dict[str, Any]], sr_p: dict[str, list], trade_signal: dict[str, Any],
+                     sr_signal: dict[str, Any], mctx: dict[str, Any], market: Optional[dict[str, Any]], market_open: bool) -> dict[str, Any]:
+    """What an analysed stock gets beyond its own signals: the alpha overlay's verdict (volatility, strength against the market, regime), the order-flow
+    estimate (live tape if it has built up, else a daily-volume stand-in), and the current move that combines price action, technicals, flow and market."""
+    metrics = alpha.stock_metrics(sr_p)
+    mret = (market or {}).get("ret63")
+    rs = round(metrics["ret63"] - mret, 1) if metrics.get("ret63") is not None and mret is not None else None
+    atr = metrics.get("atr_pct")
+
+    def verdict(sig: dict[str, Any]) -> dict[str, Any]:
+        if sig.get("signal") != "LONG":
+            return {"applies": False, "allowed": False, "reason": "There is no LONG setup, so the overlay has nothing to filter or size."}
+        kept, denied = alpha.apply([{"symbol": symbol, "score": sig.get("score"), "metrics": metrics}], market)
+        if kept:
+            a = kept[0]["alpha"]
+            return {"applies": True, "allowed": True, "score": a["score"], "size_mult": a["size_mult"], "reason": None}
+        return {"applies": True, "allowed": False, "reason": denied[0]["reason"]}
+
+    out: dict[str, Any] = {"alpha": {"state": (market or {}).get("state", "unknown"), "label": (market or {}).get("label"), "atr_pct": atr, "ret63": metrics.get("ret63"), "market_ret63": mret, "rs63": rs,
+                                     "atr_band": None if atr is None else "too_quiet" if atr < alpha.MIN_ATR else "too_wild" if atr > alpha.MAX_ATR else "ok",
+                                     "trend": verdict(trade_signal), "sr": verdict(sr_signal)}}
+    fs = flow.TAPE.summary(symbol)
+    standin = None if fs.get("available") else confirm.flow_daily(sr_p, len(sr_p["c"]) - 1)
+    out["flow"], out["flow_standin"] = fs, standin
+    out["book"] = {"bid": lq.get("bid"), "ask": lq.get("ask"), "bid_qty": lq.get("bid_qty"), "ask_qty": lq.get("ask_qty")} if lq and lq.get("bid_qty") and lq.get("ask_qty") else None
+    if lq and lq.get("ltp") is not None:
+        a = livemove.assess(lq, _tech_snapshot(adj_records, lq, market_open), fs if fs.get("available") else (standin or fs), mctx)
+        out["current_move"] = {**a, "provider": lq.get("provider"), "updated": lq.get("updated"), "age_seconds": lq.get("age_seconds"), "flow_source": "live" if fs.get("available") else "daily" if standin else None}
+    else:
+        out["current_move"], out["move_note"] = None, "No live quote was available, so the current move could not be read."
+    return out
+
+
+async def _move_context() -> dict[str, Any]:
+    """The market backdrop for the current-move reading: the regime from the latest scan, and the Nifty's move today (via the NIFTYBEES ETF)."""
+    m = _latest_market()
+    nq = await _live_quote("NIFTYBEES", "high")
+    nifty = nq.get("pct_change") if nq else None
+    return {"regime": m["state"] if m else "unknown", "regime_label": m.get("label") if m else None, "regime_score": m.get("score") if m else None,
+            "regime_note": None if m else "No scan has run since the server started, so the market regime is unknown. Run Suggest stocks once to load it.",
+            "vix_level": m.get("vix_level") if m else None, "vix_percentile": m.get("vix_percentile") if m else None, "scanned_at": m.get("scanned_at") if m else None,
+            "nifty_chg": nifty, "nifty_source": "NIFTYBEES (Nifty 50 ETF)" if nifty is not None else None}
+
+
+async def _move_tech(url: str, sym: str, q: dict[str, Any]) -> dict[str, Any]:
+    """Daily indicators with today's live price as the newest bar, plus yesterday's high and low."""
+    return _tech_snapshot(await _fetch_history_adjusted(url, sym, 6, partial_ok=True), q, _market_status()["state"] == "open")
+
+
+def _tech_snapshot(recs: list[dict[str, Any]], q: dict[str, Any], market_open: bool) -> dict[str, Any]:
+    if not recs:
+        return {}
+    recs2, info = livebar.with_live_bar(recs, q, market_open)
+    p = backtest.prepare(recs2)
+    c = p["c"]
+    macd_l, macd_s = technical.macd(c)
+    s20, s50, rsi = technical.sma(c, 20), technical.sma(c, 50), technical.rsi(c, 14)
+    today = str(q.get("time_iso") or "")[:10] or (info or {}).get("date")
+    last_date = str(recs[-1].get("date", ""))[:10]
+    prev = recs[-2] if (len(recs) >= 2 and not info and today and last_date == today) else recs[-1]       # the bar before today's
+    sig = technical.generate_trade_signal(c, s20, s50, rsi, macd_l, macd_s)
+    return {"sma20": technical.latest_value(s20), "sma50": technical.latest_value(s50), "rsi": technical.latest_value(rsi), "macd": technical.latest_value(macd_l),
+            "macd_signal": technical.latest_value(macd_s), "atr_pct": alpha.stock_metrics(p)["atr_pct"], "prev_high": _to_float(prev.get("high")) or _to_float(prev.get("close")),
+            "prev_low": _to_float(prev.get("low")) or _to_float(prev.get("close")), "rule_signal": sig.get("signal"), "live_bar": info is not None}
+
+
+def _attach_flow(p: dict[str, Any]) -> None:
+    """A recommended stock carries the live order-flow estimate the tape holds for it (it may still be building)."""
+    p["flow"] = flow.TAPE.summary(p["symbol"])
+
+
+async def _orderflow_one(url: str, sym: str) -> dict[str, Any]:
+    """Everything a buy-vs-sell bar needs for one stock: the live estimate (fed by this fetch while the market is open), the daily-volume stand-in when the live
+    estimate has not built up yet, and the waiting orders at the best bid and offer."""
+    q = await _live_quote(sym, "high")
+    if not q or q.get("ltp") is None:
+        return {"symbol": sym, "error": "No live quote right now."}
+    opened = _market_status()["state"] == "open"
+    if opened:
+        flow.TAPE.add(sym, q)
+    fs = flow.TAPE.summary(sym)
+    standin = None
+    if not fs.get("available"):
+        try:
+            recs = await _fetch_history_adjusted(url, sym, 6, partial_ok=True)
+            p = backtest.prepare(recs) if recs else None
+            standin = confirm.flow_daily(p, len(p["c"]) - 1) if p else None
+        except Exception:  # noqa: BLE001 - the bar then simply says the flow is building
+            standin = None
+    book = {"bid": q.get("bid"), "ask": q.get("ask"), "bid_qty": q.get("bid_qty"), "ask_qty": q.get("ask_qty")} if q.get("bid_qty") and q.get("ask_qty") else None
+    return {"symbol": sym, "ltp": q["ltp"], "pct_change": q.get("pct_change"), "provider": q.get("provider"), "updated": q.get("updated"), "age_seconds": q.get("age_seconds"),
+            "market_open": opened, "live": fs, "standin": standin, "book": book}
+
+
+@app.get("/api/orderflow")
+async def orderflow_route(symbols: str, user: dict = Depends(auth.current_user)):
+    """Buy-vs-sell order-flow readings for up to 12 stocks, for the bars next to recommended stocks. Each call adds a snapshot to the tape while the market is open."""
+    syms = list(dict.fromkeys(x.strip().upper() for x in re.split(r"[,\s]+", symbols) if x.strip()))[:12]
+    if not syms:
+        raise HTTPException(400, "Give at least one symbol.")
+    for x in syms:
+        if not (1 <= len(x) <= 20 and all(ch.isalnum() or ch in "-&_" for ch in x)):
+            raise HTTPException(400, f"'{x}' doesn't look like an NSE symbol.")
+    url = _server_url(ANALYSIS_SERVER)
+    sem = asyncio.Semaphore(4)
+
+    async def one(s: str) -> dict[str, Any]:
+        async with sem:
+            return await _orderflow_one(url, s)
+
+    return {"market": _market_status(), "flows": list(await asyncio.gather(*(one(s) for s in syms))), "fetched_at": dt.datetime.now(IST).strftime("%H:%M:%S")}
+
+
+async def _live_move(url: str, sym: str, ctx: dict[str, Any]) -> dict[str, Any]:
+    q = await _live_quote(sym, "high")
+    if not q or q.get("ltp") is None:
+        return {"symbol": sym, "error": "No live price for this stock right now."}
+    flow.TAPE.add(sym, q)
+    try:
+        tech = await _move_tech(url, sym, q)
+    except Exception as exc:  # noqa: BLE001 - the move is still shown from price, flow and market
+        tech = {"error": _describe_error(exc)[:160]}
+    fs = flow.TAPE.summary(sym)
+    a = livemove.assess(q, tech, fs, ctx)
+    r2 = lambda v: None if v is None else round(v, 2)
+    return {"symbol": sym, "ltp": q["ltp"], "pct_change": q.get("pct_change"), "high": q.get("high"), "low": q.get("low"), "volume": q.get("volume"), "provider": q.get("provider"),
+            "updated": q.get("updated"), "age_seconds": q.get("age_seconds"), **a, "flow": fs, "rule_signal": tech.get("rule_signal"), "live_bar": tech.get("live_bar"),
+            "tech": {k: r2(tech.get(k)) for k in ("sma20", "sma50", "rsi", "macd", "macd_signal", "atr_pct", "prev_high", "prev_low")}, "tech_error": tech.get("error"),
+            "book": {"bid": q.get("bid"), "ask": q.get("ask"), "bid_qty": q.get("bid_qty"), "ask_qty": q.get("ask_qty")} if q.get("bid_qty") and q.get("ask_qty") else None}
+
+
+@app.get("/api/livemove")
+async def livemove_route(symbols: str, user: dict = Depends(auth.current_user)):
+    """The current move in up to 20 stocks: price action, live technicals, order flow (built from repeated quotes) and the market backdrop."""
+    syms = list(dict.fromkeys(x.strip().upper() for x in re.split(r"[,\s]+", symbols) if x.strip()))[:20]
+    if not syms:
+        raise HTTPException(400, "Give at least one symbol.")
+    for x in syms:
+        if not (1 <= len(x) <= 20 and all(ch.isalnum() or ch in "-&_" for ch in x)):
+            raise HTTPException(400, f"'{x}' doesn't look like an NSE symbol.")
+    url = _server_url(ANALYSIS_SERVER)
+    ctx = await _move_context()
+    sem = asyncio.Semaphore(4)
+
+    async def one(s: str) -> dict[str, Any]:
+        async with sem:
+            return await _live_move(url, s, ctx)
+
+    moves = list(await asyncio.gather(*(one(s) for s in syms)))
+    moves.sort(key=lambda m: -abs(m.get("score") or 0))
+    return {"market": _market_status(), "context": ctx, "moves": moves, "fetched_at": dt.datetime.now(IST).strftime("%H:%M:%S")}
 
 
 @app.get("/api/nse/status")
@@ -838,7 +1113,8 @@ def _fill_position(entry: dict[str, Any]) -> None:
     entry.update({"quantity": qty, "invested": invested, "leftover": round(alloc - invested, 2)})
 
 
-async def _analyze_one(url: str, stock: StockAllocation, today: str) -> dict[str, Any]:
+async def _analyze_one(url: str, stock: StockAllocation, today: str, live_bar: bool = True, market: Optional[dict[str, Any]] = None,
+                       mctx: Optional[dict[str, Any]] = None) -> dict[str, Any]:
     symbol = stock.symbol.strip().upper()
     entry: dict[str, Any] = {"symbol": symbol, "allocation": stock.allocation}
     try:
@@ -869,21 +1145,32 @@ async def _analyze_one(url: str, stock: StockAllocation, today: str) -> dict[str
         )
         ma20_tool, ma50_tool = [None if isinstance(x, BaseException) or x.get("is_error") else _to_float(x.get("content")) for x in ma_raw]
 
+        # Signals use the latest: today's live price becomes the newest bar (provisional until the close), so the entry, stop,
+        # target and every indicator are as of now. The end-of-day pieces above (last close and its date) are unchanged.
+        lq = await _live_quote(symbol, "high")                 # one live quote, shared by the live bar, the order-flow tape and the current move
+        if lq and _market_status()["state"] == "open":
+            flow.TAPE.add(symbol, lq)
+        sig_records, live_info = adj_records, None
+        if live_bar:
+            sig_records, live_info = livebar.with_live_bar(adj_records, lq, _market_status()["state"] == "open")
+            if live_info:
+                closes = [_to_float(r.get("close")) for r in sig_records]
+                dates = dates + [live_info["date"]]
         macd_line, macd_signal = technical.macd(closes)
         sma20_series = technical.sma(closes, 20)
         sma50_series = technical.sma(closes, 50)
         rsi_series = technical.rsi(closes, 14)
         trade_signal = technical.generate_trade_signal(
             closes, sma20_series, sma50_series, rsi_series, macd_line, macd_signal)
-        w52 = holding.week52(adj_records)
+        w52 = holding.week52(sig_records)
         if w52.get("status") == "ok" and ca["status"] != "ok":
             w52["unchecked"] = True  # splits/bonuses couldn't be looked up, so the range may be distorted
-        hold = holding.propose(trade_signal, adj_records, w52)
+        hold = holding.propose(trade_signal, sig_records, w52)
         # Second rule set: support and resistance. It is shown next to the trend signal; funding and allocation
         # keep using the trend signal, so nothing there changes.
-        sr_p = backtest.prepare(adj_records)
+        sr_p = backtest.prepare(sig_records)
         sr_signal = sr_model.generate_sr_signal(sr_p["o"], sr_p["h"], sr_p["l"], sr_p["c"])
-        sr_hold = holding.propose(sr_signal, adj_records, w52, model="sr")
+        sr_hold = holding.propose(sr_signal, sig_records, w52, model="sr")
 
         # The signal's entry/stop/target come from adjusted closes; the latest
         # close is after any ex-date, so they're on the same scale as the LTP.
@@ -908,7 +1195,8 @@ async def _analyze_one(url: str, stock: StockAllocation, today: str) -> dict[str
             "rsi": rsi_series, "macd_line": macd_line, "macd_signal": macd_signal,
             "moving_average_20": ma20_tool, "moving_average_50": ma50_tool,
             "latest_price": cmp_price, "eod_close": eod_close, "ltp_date": ltp_date, "ltp_age_days": ltp_age_days,
-            "cmp": cmp_price, "cmp_source": cmp_info["source"], "cmp_as_of": cmp_info["as_of"], "cmp_age_seconds": cmp_info["age_seconds"],
+            "signal_basis": "live" if live_info else "eod", "signal_date": live_info["date"] if live_info else ltp_date[:10], "signal_live": live_info,
+            "cmp": cmp_price, "cmp_provider": cmp_info.get("provider"), "cmp_source": cmp_info["source"], "cmp_as_of": cmp_info["as_of"], "cmp_age_seconds": cmp_info["age_seconds"],
             "cmp_change_pct": cmp_info["change_pct"], "cmp_note": cmp_info["note"], "cmp_check": cmp_check, "buy_price": buy_price,
             "annual_vol_pct": None if (vol := allocation.annual_vol(closes)) is None else round(vol * 100, 1),
             "trade_signal": trade_signal, "week52": w52, "hold": hold, "corporate_adjustments": adjustments,
@@ -917,6 +1205,10 @@ async def _analyze_one(url: str, stock: StockAllocation, today: str) -> dict[str
             "ca_status": ca["status"], "ca_notes": ca["notes"],
         })
         _fill_position(entry)
+        try:                                                    # alpha overlay, order flow and the current move: a failure here must not lose the analysis
+            entry.update(_analysis_extras(symbol, lq, adj_records, sr_p, trade_signal, sr_signal, mctx or {"regime": "unknown"}, market, _market_status()["state"] == "open"))
+        except Exception as exc:  # noqa: BLE001
+            entry["extras_error"] = _describe_error(exc)[:160]
     except Exception as exc:  # noqa: BLE001
         entry["error"] = _describe_error(exc)
     return entry
@@ -929,10 +1221,12 @@ async def analyze(req: AnalyzeRequest, user: dict = Depends(auth.current_user)):
     url = _server_url(ANALYSIS_SERVER)
     today = dt.date.today().isoformat()
     sem = asyncio.Semaphore(ANALYSIS_CONCURRENCY)
+    market = await _market_for_analysis()                       # the regime the overlay and the current move use (None if unknown)
+    mctx = await _move_context()
 
     async def run(stock: StockAllocation) -> dict[str, Any]:
         async with sem:
-            return await _analyze_one(url, stock, today)
+            return await _analyze_one(url, stock, today, req.live_bar, market, mctx)
 
     results = list(await asyncio.gather(*(run(s) for s in req.stocks)))
     ok = [r for r in results if "error" not in r]
@@ -950,6 +1244,25 @@ async def analyze(req: AnalyzeRequest, user: dict = Depends(auth.current_user)):
             r["weight_pct"] = round(w["weight"] * 100, 1)
             r["alloc_basis"] = {"vol_pct": None if not w["vol"] else round(w["vol"] * 100, 1),
                                 "vol_estimated": w["vol_estimated"], "basis": w["basis"]}
+            _fill_position(r)
+        unallocated = {"pct": round(cash * 100, 1), "amount": round(req.total_capital * cash, 2)}
+    elif req.mode == "alpha" and ok and req.total_capital > 0:
+        key = "sr" if req.signal_model == "sr" else "trend"
+        items = []
+        for r in ok:
+            v = (r.get("alpha") or {}).get(key) or {}
+            sig = r["sr_signal"] if key == "sr" else r["trade_signal"]
+            still = r.get("sr_cmp_check") if key == "sr" else r.get("cmp_check")
+            holds = bool(still) and still["status"] == "ok"                  # the setup must still apply at today's price
+            items.append({"symbol": r["symbol"], "buy": r.get("cmp"), "stop_loss": sig.get("stop_loss"), "allowed": bool(v.get("allowed")) and holds, "size_mult": v.get("size_mult", 1.0),
+                          "why_not": v.get("reason") if not v.get("allowed") else (None if holds else "the price has already moved past its stop or target")})
+        sugg, cash = alpha.allocate(items, market, max(5.0, min(req.max_weight_pct, 100.0)))
+        for r in ok:
+            w = sugg[r["symbol"]]
+            weights[r["symbol"]] = w["weight"]
+            r["allocation"] = round(req.total_capital * w["weight"], 2)
+            r["weight_pct"] = round(w["weight"] * 100, 1)
+            r["alloc_basis"] = {"vol_pct": r.get("annual_vol_pct"), "vol_estimated": False, "basis": w["basis"]}
             _fill_position(r)
         unallocated = {"pct": round(cash * 100, 1), "amount": round(req.total_capital * cash, 2)}
     else:
@@ -977,8 +1290,9 @@ async def analyze(req: AnalyzeRequest, user: dict = Depends(auth.current_user)):
         r["funding"] = funding.stock_funding(view, rules, req.use_mtf)
     fsum = funding.summarize(ok, req.total_capital, plan, req.mtf_limit, req.use_mtf, rules)
     fsum["signal_model"] = req.signal_model
-    return {"mode": "suggested" if unallocated is not None else "equal", "unallocated": unallocated,
-            "funding": fsum, "results": results}
+    keep = ("state", "label", "score", "exposure", "reasons", "breadth50", "breadth20", "vix_level", "vix_percentile", "vix_chg_1w", "vix_confirms", "state_age", "raw_state", "stocks", "scanned_at", "ret63")
+    return {"mode": req.mode if (unallocated is not None and req.mode in ("suggested", "alpha")) else "equal", "unallocated": unallocated,
+            "funding": fsum, "results": results, "market": None if market is None else {k: market.get(k) for k in keep}, "move_context": mctx}
 
 
 def _adjust_records(records: list[dict[str, Any]], adjustments: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -1005,6 +1319,7 @@ async def _fetch_history_adjusted(url: str, symbol: str, total_months: int, part
 # ---------------------------------------------------------------------------
 # Suggest stocks: one wide scan (at least 250 cash-market stocks), shared and cached, then personalised per user
 # ---------------------------------------------------------------------------
+SCAN_LIVE_TTL = float(os.getenv("SCAN_LIVE_TTL", "300"))   # a scan that uses today's live price goes stale faster
 SCAN_TTL = float(os.getenv("SCAN_TTL", "900"))        # seconds a finished scan is reused (market data is the same for everyone)
 _scan_cache: dict[str, tuple[float, dict[str, Any]]] = {}
 _scan_tasks: dict[str, "asyncio.Task[dict[str, Any]]"] = {}
@@ -1023,16 +1338,16 @@ async def _fetch_history_scan(url: str, symbol: str, months: int) -> list[dict[s
     return await _fetch_history_adjusted(url, symbol, months, partial_ok=True) if jump else records
 
 
-def _scan_key(model: str, size: Any) -> str:
-    return f"{model}:{recommend.size_choice(size)}"            # the 30-stock and the wide scan are cached separately
+def _scan_key(model: str, size: Any, live: bool = True) -> str:
+    return f"{model}:{recommend.size_choice(size)}:{'live' if live else 'eod'}"            # 30 and 250 stocks, live and last-close scans are cached separately
 
 
-async def _scan_universe(model: str, size: Any = None) -> dict[str, Any]:
+async def _scan_universe(model: str, size: Any = None, live: bool = True) -> dict[str, Any]:
     """The shared scan for one rule set and size: reused for SCAN_TTL; if one is already running, everyone waits for that one."""
     size = recommend.size_choice(size) if size else recommend.SCAN_SIZE
-    key = _scan_key(model, size)
+    key = _scan_key(model, size, live)
     hit = _scan_cache.get(key)
-    if hit and time.time() - hit[0] < SCAN_TTL:
+    if hit and time.time() - hit[0] < (SCAN_LIVE_TTL if live else SCAN_TTL):
         return hit[1]
     task = _scan_tasks.get(key)
     if task is None or task.done():
@@ -1043,8 +1358,11 @@ async def _scan_universe(model: str, size: Any = None) -> dict[str, Any]:
             async with heavy_slot():
                 symbols, info, uni = await recommend.universe(url, _call_tool, sectors.catalogue_symbols(), size)
                 _scan_progress[key].update(total=len(symbols), phase="scanning")
+                vix = await _vix_history() if alpha.USE_VIX else {}           # India VIX for the recent days (cached), for the market regime
                 result = await recommend.scan(url, symbols, info, _fetch_history_scan, model,
-                                              progress=lambda d, t: _scan_progress[key].update(done=d, total=t), tiers=sectors.tier_by_symbol())
+                                              progress=lambda d, t: _scan_progress[key].update(done=d, total=t), tiers=sectors.tier_by_symbol(),
+                                              live_quote=_scan_quote if live else None, market_open=_market_status()["state"] == "open",
+                                              vix_by_date=vix)
             result["universe"] = uni
             result["symbols"], result["ranks"] = symbols, {s: i.get("rank") for s, i in info.items()}
             _scan_cache[key] = (time.time(), result)
@@ -1198,7 +1516,7 @@ async def recommend_start(req: RecommendRequest, user: dict = Depends(auth.curre
     for k in [k for k, j in _jobs.items() if time.time() - j["started"] > 1800]:
         del _jobs[k]
     job_id = uuid.uuid4().hex[:16]
-    _jobs[job_id] = {"user": user["id"], "key": _scan_key(req.model, req.scan_size), "started": time.time(), "state": "running", "result": None, "error": None}
+    _jobs[job_id] = {"user": user["id"], "key": _scan_key(req.model, req.scan_size, req.live_bar), "started": time.time(), "state": "running", "result": None, "error": None}
     _scanning.add(user["id"])
 
     async def run() -> None:
@@ -1224,6 +1542,102 @@ async def recommend_status(job: str, user: dict = Depends(auth.current_user)):
     return {"state": j["state"], "progress": _scan_progress.get(j["key"], {}), "result": j["result"] if j["state"] == "done" else None, "error": j["error"]}
 
 
+class AlphaLabRequest(BaseModel):
+    size: int = 40                # how many of the most-traded stocks to test (20 to 120)
+    months: int = 12              # history length (6 to 24)
+    max_hold: int = 20
+    cost_pct: float = 0.2
+    model: str = "trend"          # "trend" or "sr"
+    symbols: list[str] = []       # optional: test exactly these instead
+    include_vix: bool = True      # also load India VIX for every tested day (one cached NSE call per day) and test it as an extra version
+
+
+_lab_jobs: dict[str, dict[str, Any]] = {}
+_lab_running: set[int] = set()
+
+
+def _latest_market() -> Optional[dict[str, Any]]:
+    """The market regime from the newest scan still in the cache (None if no scan has run since the server started)."""
+    best = None
+    for ts, res in _scan_cache.values():
+        if res.get("market") and (best is None or ts > best[0]):
+            best = (ts, res)
+    return None if best is None else {**best[1]["market"], "scanned_at": best[1].get("scanned_at")}
+
+
+@app.post("/api/alpha/lab/start")
+async def alpha_lab_start(req: AlphaLabRequest, user: dict = Depends(auth.current_user)):
+    """Start the regime-overlay test (see alpha_lab.py) and return a job id; the page polls /api/alpha/lab/status. It loads a year or more of
+    history for dozens of stocks, so it runs in the background and shares the heavy-job queue with the scans."""
+    import uuid
+    if req.model not in ("trend", "sr"):
+        raise HTTPException(400, "model must be 'trend' or 'sr'.")
+    if user["id"] in _lab_running:
+        raise HTTPException(409, "You already have an overlay test running. Wait for it to finish.")
+    size, months = max(20, min(int(req.size), 120)), max(6, min(int(req.months), 24))
+    max_hold, cost = max(2, min(int(req.max_hold), 120)), max(0.0, min(float(req.cost_pct), 5.0))
+    typed = list(dict.fromkeys(s.strip().upper() for s in req.symbols if s.strip()))[:120]
+    for x in typed:
+        if not (1 <= len(x) <= 20 and all(ch.isalnum() or ch in "-&_" for ch in x)):
+            raise HTTPException(400, f"'{x}' doesn't look like an NSE symbol.")
+    for k in [k for k, j in _lab_jobs.items() if time.time() - j["started"] > 3600]:
+        del _lab_jobs[k]
+    job_id = uuid.uuid4().hex[:16]
+    job = _lab_jobs[job_id] = {"user": user["id"], "started": time.time(), "state": "running", "result": None, "error": None,
+                               "progress": {"phase": "starting", "done": 0, "total": 0}}
+    _lab_running.add(user["id"])
+
+    async def run() -> None:
+        try:
+            url = _server_url(ANALYSIS_SERVER)
+            if typed:
+                syms = typed
+            else:
+                job["progress"]["phase"] = "choosing the most-traded stocks"
+                allsyms, _, _ = await recommend.universe(url, _call_tool, sectors.catalogue_symbols(), 250)
+                syms = allsyms[:size]
+            job["progress"].update(phase="loading price history", total=len(syms), done=0)
+            sem = asyncio.Semaphore(ANALYSIS_CONCURRENCY)
+            hist: dict[str, list[dict[str, Any]]] = {}
+
+            async def load(s: str) -> None:
+                async with sem:
+                    try:
+                        hist[s] = await _fetch_history_adjusted(url, s, months, partial_ok=True)
+                    except Exception:  # noqa: BLE001 - a stock that can't load is just left out
+                        pass
+                    job["progress"]["done"] += 1
+
+            async with heavy_slot():
+                await asyncio.gather(*(load(s) for s in syms))
+            vix_hist = None
+            if req.include_vix and hist:
+                all_dates = sorted({str(r.get("date", ""))[:10] for recs in hist.values() for r in recs if r.get("date")})
+                job["progress"].update(phase="loading India VIX history", total=len(all_dates), done=0)
+                vix_hist = await _vix_history(dates=all_dates, progress=lambda d, t: job["progress"].update(done=d, total=t))
+            job["progress"]["phase"] = "replaying the rules and the overlay"
+            res = await asyncio.to_thread(alpha_lab.run, hist, max_hold, cost, req.model, False, vix_hist, True)
+            res.update(asked_symbols=len(syms), months=months)
+            job["result"], job["state"] = res, "done"
+        except ValueError as exc:
+            job["error"], job["state"] = str(exc), "error"
+        except Exception as exc:  # noqa: BLE001
+            job["error"], job["state"] = f"The overlay test failed: {_describe_error(exc)}", "error"
+        finally:
+            _lab_running.discard(user["id"])
+
+    asyncio.create_task(run())
+    return {"job": job_id}
+
+
+@app.get("/api/alpha/lab/status")
+async def alpha_lab_status(job: str, user: dict = Depends(auth.current_user)):
+    j = _lab_jobs.get(job)
+    if j is None or j["user"] != user["id"]:
+        raise HTTPException(404, "That test is no longer available. Start it again.")
+    return {"state": j["state"], "progress": j["progress"], "result": j["result"] if j["state"] == "done" else None, "error": j["error"]}
+
+
 @app.post("/api/recommend")
 async def recommend_stocks(req: RecommendRequest, user: dict = Depends(auth.current_user)):
     """One scan per user at a time, and only NSE_HEAVY_JOBS across everyone: the rest wait their turn."""
@@ -1241,12 +1655,13 @@ async def recommend_stocks(req: RecommendRequest, user: dict = Depends(auth.curr
 async def _recommend_inner(req: RecommendRequest, user: dict):
     url = _server_url(ANALYSIS_SERVER)
     try:
-        scan = await _scan_universe(req.model, req.scan_size)
+        scan = await _scan_universe(req.model, req.scan_size, req.live_bar)
         result = await recommend.recommend(url, req.existing, req.budget, _fetch_history_adjusted, _call_tool, price_lookup=get_cmp, model=req.model, scan_result=scan,
-                                           learned=(await _learned_in_force()) if req.use_learning else None)
+                                           learned=(await _learned_in_force()) if req.use_learning else None, alpha_on=req.alpha, confirm_rank=req.confirm_rank)
         sem = asyncio.Semaphore(ANALYSIS_CONCURRENCY)
 
         async def enrich(p: dict[str, Any]) -> None:
+            _attach_flow(p)
             async with sem:
                 try:
                     recs = await _fetch_history_adjusted(url, p["symbol"], ANALYSIS_HISTORY_MONTHS, partial_ok=True)
@@ -1355,7 +1770,7 @@ async def _sector_data(name: str) -> dict[str, Any]:
         async def price(sym: str) -> None:
             last = records[sym][-1]
             async with psem:
-                live[sym] = await get_cmp(sym, _to_float(last.get("close")), str(last.get("date", ""))[:10] or None)
+                live[sym] = await get_cmp(sym, _to_float(last.get("close")), str(last.get("date", ""))[:10] or None, priority="low")
 
         await asyncio.gather(*(price(s) for s in records))             # get_cmp never raises; shared 30-second cache
         data = sectors.assemble(name, catalogue[name], records, dict(errors), live)
@@ -1522,9 +1937,11 @@ async def track_evaluate(req: EvaluateRequest, user: dict = Depends(auth.current
 # Same origin as this dashboard, so no CORS setup. Local use only: do not deploy server.py publicly.
 try:
     import agent_routes
+    import breeze_routes
     import settings_routes
 
     app.include_router(agent_routes.build_router(detailed=False))  # signed-in users see generic errors; details stay in the server log
+    app.include_router(breeze_routes.router)                        # ICICI Breeze live prices (administrators)
     app.include_router(settings_routes.router)                     # local: API key / model settings
 except ImportError as _exc:  # keep the dashboard working without the agent's packages
     print(f"[dashboard] Assistant widget disabled: {_exc}")
@@ -1533,9 +1950,12 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 app.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static")
 
 if __name__ == "__main__":
-    host = os.getenv("DASHBOARD_HOST", "127.0.0.1")
-    port = int(os.getenv("PORT") or os.getenv("DASHBOARD_PORT") or 8000)
-    if host not in ("127.0.0.1", "localhost", "::1") and not auth.AUTH_ENABLED:
-        raise SystemExit("Refusing to listen on a public address without a password. "
-                         "Run `python make_password_hash.py`, add its two lines to .env, and try again.")
+    try:
+        host, port = netbind.resolve()                    # 127.0.0.2:8200 unless DASHBOARD_HOST / DASHBOARD_PORT (or PORT) say otherwise
+    except ValueError as exc:
+        raise SystemExit(str(exc))
+    if not netbind.is_loopback(host) and not auth.AUTH_ENABLED:
+        raise SystemExit(f"Refusing to listen on {host}, which other computers can reach, without sign-in. Set GOOGLE_CLIENT_ID (see DEPLOY.md), "
+                         "or use a local address such as 127.0.0.2 (the default).")
+    print(f"[dashboard] Open http://{host}:{port}", flush=True)
     uvicorn.run("server:app", host=host, port=port)

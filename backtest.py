@@ -33,12 +33,26 @@ def _f(v: Any) -> Optional[float]:
         return None
 
 
+_VOLUME_KEYS = ("volume", "totaltradedquantity", "tottrdqty", "totaltradedqty", "ttltrdqnty", "tradedquantity", "totalqty", "qty")
+
+
+def _volume(r: dict[str, Any]) -> Optional[float]:
+    """Daily traded quantity if the record has it under a name we recognise (None otherwise)."""
+    m = {"".join(ch for ch in str(k).lower() if ch.isalnum()): v for k, v in r.items()}
+    for k in _VOLUME_KEYS:
+        v = _f(m.get(k))
+        if v is not None and v > 0:
+            return v
+    return None
+
+
 def prepare(records: list[dict[str, Any]]) -> dict[str, list]:
     """Records -> parallel lists. Rows without a close are dropped; missing
-    open/high/low fall back to the close."""
-    dates, o, h, l, c = [], [], [], [], []
+    open/high/low fall back to the close. "v" holds the daily volume where the record has it, else None."""
+    dates, o, h, l, c, v = [], [], [], [], [], []
     for r in records:
-        r = {str(k).lower(): v for k, v in r.items()}
+        vol = _volume(r)
+        r = {str(k).lower(): v_ for k, v_ in r.items()}
         close = _f(r.get("close"))
         if close is None:
             continue
@@ -47,7 +61,8 @@ def prepare(records: list[dict[str, Any]]) -> dict[str, list]:
         o.append(_f(r.get("open")) or close)
         h.append(_f(r.get("high")) or close)
         l.append(_f(r.get("low")) or close)
-    return {"dates": dates, "o": o, "h": h, "l": l, "c": c}
+        v.append(vol)
+    return {"dates": dates, "o": o, "h": h, "l": l, "c": c, "v": v}
 
 
 def simulate_exit(o, h, l, c, start: int, stop: float, target: float, max_hold: int):

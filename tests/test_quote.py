@@ -22,4 +22,9 @@ assert server._normalise_quote("X", {"updatedAt": "t", "equity": flat})["ltp"] =
 # a quote with no live price shows a dash; it never borrows a close
 q = server._normalise_quote("X", {"stock": {"symbol": "X", "preClosePrice": 50.0, "closePrice": 50.0}})
 assert q["ltp"] is None and q["prev_close"] == 50.0, q
+try:
+    server._normalise_quote("X", {"error": "No allstocks data available.", "hint": "Check CM status."})
+    raise AssertionError("CM error payload should not be parsed as a quote")
+except RuntimeError as exc:
+    assert "No allstocks data available." in str(exc) and "Check CM status." in str(exc), exc
 print("quote parsing tests passed")

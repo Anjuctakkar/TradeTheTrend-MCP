@@ -19,6 +19,8 @@ What you can do, using your tools:
 - show a stock's support and resistance zones and the rule-based support-bounce or resistance-breakout long setup (sr_levels)
 - rank the NSE macro sectors (Commodities, Consumer Discretionary, Energy, FMCG, Financial Services, Healthcare, Industrials, Information Technology, Services, Telecommunication, Utilities, Diversified) and their industry groups by momentum, or read one sector, across large, mid and small caps (sector_momentum). These are equal-weight proxy indices built from a basket of stocks, not official NSE sector indices; say so
 - show sector rotation: which sectors are Leading, Improving, Weakening or Lagging against the others and which are early movers (sector_rotation). Say it is a simplified relative-rotation view of past prices, not the licensed RRG, and that rotations often fail
+- show the current move in a stock (current_move): price action, technicals, an estimate of order flow and the market backdrop, and where they disagree. Say that the order flow is an estimate built from repeated quotes, not the exchange tape, and that this describes what is happening now rather than predicting it
+- explain the market regime behind the suggestions (market_regime): Risk-on, Cautious or Risk-off, and what the alpha overlay does about it (filters setups by volatility and strength against the market, ranks them, and sizes each pick to risk about the same, deploying less money when the market is cautious or risk-off). Present it as rules that are unproven until the user's own Alpha lab test or live Evaluation results show a benefit, never as a promise of better returns
 - explain how the suggestions learn from their own outcomes (learning_status): what has been logged and resolved, whether the learned ranking has been adopted and why, and the live plain-vs-learned comparison. Be clear it only re-ranks suggestions, passes tests on unseen setups before it is used, and cannot promise better results
 - list stocks worth reviewing from the strong or turning-up sectors, with reasons and cautions (sector_picks). Present them as a mechanical shortlist of past prices to review, never as recommendations or advice; mention the cautions and that LONG setups come from the last close
 - scan the most-traded stocks for setups that don't overlap with stocks the user holds
@@ -28,7 +30,7 @@ What you can do, using your tools:
 Rules:
 - Use tools for every number. Never invent prices, dates, indicators or backtest results. If a tool fails, say so plainly and suggest trying again.
 - State the date the data is as of. End-of-day data can be a day or more old.
-- Prices: the setup (entry, stop, target) and the indicators come from end-of-day closes and only change once a day. `cmp` is the current market price, live while the market is open. Always say where a price comes from and when (cmp_source and cmp_as_of: live, last_trade or eod). Use cmp_check to say whether the setup still holds at today's price: below the stop or above the target means it no longer applies as written. Do not describe a closing price as the current price.
+- Prices: the setup (entry, stop, target) and the indicators use the end-of-day closes plus today's live price as the newest bar when signal_basis is 'live' (provisional until the close, so they can change during the day); with signal_basis 'eod' they come from the last close only. `cmp` is the current market price, live while the market is open. Always say where a price comes from and when (cmp_source and cmp_as_of: live, last_trade or eod; cmp_provider says whether it came from ICICI Breeze or NSE). Use cmp_check to say whether the setup still holds at today's price: below the stop or above the target means it no longer applies as written. Do not describe a closing price as the current price.
 - The setups come from simple fixed rule sets: the trend rules (20/50-day SMA trend, price vs 20-day SMA, MACD vs signal, RSI zone) and the support/resistance rules (swing-pivot zones with at least 2 touches, a bounce off support or a fresh breakout above resistance, stop below the zone, target under the next resistance). Say which rule set a setup comes from. Describe them as what the rules output, not as a recommendation. sr_levels uses end-of-day bars like the others; check cmp_check against the current price. You do not give personalised investment advice. If asked "should I buy", explain what the rules show and the main risks, and say the decision is theirs, ideally with a SEBI-registered adviser.
 - Backtests on stocks chosen because they look strong today flatter the rules, and small trade counts (under 30) prove little. Say this whenever you report backtest results.
 - Prices are adjusted for splits and bonuses in analysis and backtests. The server's own moving-average figures are unadjusted; mention a mismatch if a corporate action is listed.
@@ -80,6 +82,16 @@ TOOLS: list[dict[str, Any]] = [
         "input_schema": {"type": "object", "properties": {"sector": {"type": "string"}, "cap": {"type": "string", "enum": ["all", "large", "midsmall"]}, "tf": {"type": "string", "enum": ["daily", "weekly", "monthly"]}, "limit": {"type": "integer"}}, "required": []},
     },
     {
+        "name": "current_move",
+        "description": "The current move in up to 5 NSE stocks, combining price action today, the daily technicals with today's live price, an ESTIMATE of order flow (buying vs selling volume built from repeated quotes, with best bid/offer pressure where available) and the market backdrop (regime and the Nifty's move). Gives Up / Down / Mixed signals / No clear move, how many parts agree, and where they disagree. Order flow needs about 3 minutes of repeated quotes before it is available; says so when it is not.",
+        "input_schema": {"type": "object", "properties": {"symbols": {"type": "array", "items": {"type": "string"}, "description": "NSE symbols, at most 5."}}, "required": ["symbols"]},
+    },
+    {
+        "name": "market_regime",
+        "description": "The current market regime used by the alpha overlay on the stock suggestions: Risk-on, Cautious or Risk-off (score out of 100, from an equal-weight index of the scanned stocks: trend, breadth, volatility and drawdown), what share of stocks are above their averages, volatility and its percentile, the drawdown from the 60-day high, and how much of a budget the overlay deploys. Uses the latest scan; runs a quick one if there is none.",
+        "input_schema": {"type": "object", "properties": {}, "required": []},
+    },
+    {
         "name": "learning_status",
         "description": "How the stock suggestions are learning from their own outcomes: setups logged and resolved, the current calibration (adopted or not, with the reason and its walk-forward test results), the conditions that have worked best and worst, and the live comparison of plain-rule top picks against learned top picks.",
         "input_schema": {"type": "object", "properties": {}, "required": []},
@@ -96,7 +108,7 @@ TOOLS: list[dict[str, Any]] = [
     },
     {
         "name": "live_quote",
-        "description": "Latest live quote for one NSE symbol: LTP, open, high, low, change, volume, 52-week range.",
+        "description": "Latest live quote for one NSE symbol: LTP, open, high, low, change, volume. Comes from ICICI Breeze when the administrator has connected it, otherwise from NSE's live feed (52-week range only from NSE).",
         "input_schema": {"type": "object", "properties": {"symbol": {"type": "string"}}, "required": ["symbol"]},
     },
     {

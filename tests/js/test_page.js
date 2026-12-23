@@ -83,15 +83,16 @@ let passed = 0; const t = async (n, f) => { await f(); passed++; };
 
   await t("suggestions are saved to the list locally (as System picks)", async () => {
     const b = boot(null);
-    b.win.fetch = ((orig) => async (url, o) => {
-      if (String(url) === "/api/recommend") return { ok: true, status: 200, json: async () => ({ scanned: 3, longs_found: 1, note: "", picks: [{ symbol: "AAA", as_of: "2026-10-09", score: "4/4", rsi: 50, correlation: null, entry: 100, stop_loss: 90, target: 120, hold_days: 12, hold: { status: "proposed", days: 12, reasoning: [] }, week52: { status: "no_data" }, quantity: 10, invested: 1000 }] }), clone() { return this; } };
-      return orig(url, o);
-    })(b.win.fetch);
+    b.win.eval(`recRun = async () => ({ scanned: 3, longs_found: 1, note: "", model: "trend", picks: [{ symbol: "AAA", as_of: "2026-10-09", score: "4/4", rsi: 50, correlation: null, entry: 100, stop_loss: 90, target: 120, hold_days: 12, hold: { status: "proposed", days: 12, reasoning: [] }, week52: { status: "no_data" }, quantity: 10, invested: 1000 }] })`);
     await b.win.eval("evalReady");
     b.win.document.querySelector("#recPanel .recBtn").click(); await tick(120);
     const saved = JSON.parse(b.win.localStorage.getItem("nseEval:v1:a@x.com")).entries;
     assert.deepStrictEqual(saved.map(e => [e.symbol, e.source, e.hold_days]), [["AAA", "system", 12]]);
     assert.match(b.win.document.getElementById("recResults").textContent, /not on the server/);
+    b.win.document.querySelector("#recResults .recLoadPicks").click();
+    const added = [...b.win.document.querySelectorAll("#stockRows .stockSymbol")].find(input => input.value === "AAA");
+    assert.ok(added && added.dataset.resolved === "AAA");
+    assert.match(b.win.document.getElementById("anStatus").textContent, /1 suggested stock added/);
     b.win.close();
   });
 

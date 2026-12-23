@@ -82,6 +82,36 @@ def test_scan_size_choice_30_or_250():
     assert len(syms) == 30 and uni["top_by_value"] == 0                                    # falls back to the sector lists, still 30
 
 
+def _long(sym, score="3/4", as_of="2026-11-20", entry=100.0):
+    return {"symbol": sym, "as_of": as_of, "score": score, "entry": entry, "stop_loss": entry * 0.96, "target": entry * 1.08, "rsi": 50.0, "model": "trend",
+            "setup": "trend_momentum", "returns": {}, "features": {}}
+
+
+def test_keeps_going_past_skipped_setups_and_drops_stale_data():
+    # 12 best-scoring setups are already past their stop at today's price, 6 more are stale data, then 8 valid ones
+    longs = [_long(f"B{i}", "4/4") for i in range(12)] + [_long(f"OLD{i}", "4/4", as_of="2026-09-01") for i in range(6)] + [_long(f"G{i}") for i in range(8)]
+    sc = {"model": "trend", "scanned": 250, "evaluated": 250, "failed": 0, "longs": longs, "regime": 55, "universe": {}}
+    looked = []
+    async def price(sym, entry, d):
+        looked.append(sym)
+        return {"cmp": entry * (0.5 if sym.startswith("B") else 1.01), "source": "live", "as_of": "x", "change_pct": 1.0, "note": None}
+    async def never(*a, **k): raise AssertionError("no re-scan")
+    r = asyncio.run(recommend.recommend("u", [], 100000, never, never, price_lookup=price, scan_result=sc))
+    assert r["stale_skipped"] == 6 and not any(s.startswith("OLD") for s in looked)           # stale data never takes a place or a lookup
+    assert len(r["picks"]) == recommend.MAX_PICKS and all(p["symbol"].startswith("G") for p in r["picks"])      # found past the 12 skipped ones
+    assert len(r["skipped_by_price"]) == 12 and r["longs_total"] == 26 and r["longs_found"] == 20
+    assert len(looked) <= recommend.MAX_PRICE_CHECKS
+
+
+def test_when_nothing_applies_the_reasons_are_reported():
+    sc = {"model": "trend", "scanned": 250, "evaluated": 250, "failed": 0, "longs": [_long(f"B{i}") for i in range(7)] + [_long("H1")], "universe": {}}
+    async def price(sym, entry, d): return {"cmp": entry * 2, "source": "live", "as_of": "x", "change_pct": 0, "note": None}
+    async def never(*a, **k): raise AssertionError("no re-scan")
+    held = [{"symbol": "H1", "dates": [], "close": []}]
+    r = asyncio.run(recommend.recommend("u", held, 1000, never, never, price_lookup=price, scan_result=sc))
+    assert r["picks"] == [] and r["longs_total"] == 8 and r["held_skipped"] == 1 and len(r["skipped_by_price"]) == 7 and r["longs_found"] == 7
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

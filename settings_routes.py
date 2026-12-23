@@ -14,12 +14,12 @@ from pydantic import BaseModel
 import agent_routes
 import auth
 import funding
+import netbind
 import nse_cache
 import usage
 import user_store
 
 router = APIRouter()
-LOCAL_HOSTS = {"127.0.0.1", "::1", "::ffff:127.0.0.1", "localhost"}
 KEY_VAR, MODEL_VAR = "ANTHROPIC_API_KEY", "AGENT_MODEL"
 
 
@@ -31,7 +31,7 @@ def _require_local(request: Request) -> None:
             raise HTTPException(403, "Only an administrator can change the API key and model.")
         return
     host = request.client.host if request.client else ""
-    if host not in LOCAL_HOSTS:
+    if not netbind.is_loopback(host):                      # any loopback address: 127.0.0.1, 127.0.0.2, ::1 ...
         raise HTTPException(403, "Settings can only be changed from the computer running the dashboard.")
 
 
